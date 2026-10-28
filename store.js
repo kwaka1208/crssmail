@@ -263,7 +263,7 @@ function getDataFolder_(rootId) {
     return getOrCreateChildFolder_(root, email);
   } catch (e) {
     console.error(`保存先のルートフォルダを使えませんでした: ${rootId} ${email} ${e.stack || e}`);
-    throw new UserError('保存先フォルダにアクセスできません。管理者に連絡してください。');
+    throw new UserError(`保存先フォルダにアクセスできません。管理者に連絡してください。（${e.message || e}）`);
   }
 }
 
