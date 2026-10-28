@@ -2,6 +2,7 @@
 #
 #   make release          … 全展開先へ push してデプロイを更新
 #   make release t=main   … main だけへ
+#   make release t="main katariba"  … 複数を指定
 #   make targets          … 定義済みの展開先一覧
 #
 # push / deploy / release / create-deploy は t を省くと全展開先が対象。
@@ -24,13 +25,13 @@ include targets.mk
 # make を叩いたときにも $(error) が発火してしまう。
 
 # targets.mk に無い名前を弾く
-check_ = $(if $(filter $(1),$(TARGETS)),$(1),$(error 未定義の展開先です: $(1)（定義済み: $(TARGETS)）))
+check_ = $(if $(filter-out $(TARGETS),$(1)),$(error 未定義の展開先です: $(filter-out $(TARGETS),$(1))（定義済み: $(TARGETS)）),$(1))
 
 # 全展開先へ配る操作。t を省くと全部。
 EACH = $(if $(t),$(call check_,$(t)),$(TARGETS))
 
 # 1つだけを相手にする操作。t を省いたとき、展開先が1つならそれを使う。
-ONE = $(if $(t),$(call check_,$(t)),$(if $(word 2,$(TARGETS)),$(error 対象の展開先を指定してください。例: t=$(firstword $(TARGETS))（定義済み: $(TARGETS)）),$(TARGETS)))
+ONE = $(if $(t),$(if $(word 2,$(t)),$(error この操作では展開先を1つだけ指定してください（指定: $(t)）),$(call check_,$(t))),$(if $(word 2,$(TARGETS)),$(error 対象の展開先を指定してください。例: t=$(firstword $(TARGETS))（定義済み: $(TARGETS)）),$(TARGETS)))
 
 # デプロイIDの書き忘れは push の後に気付くと面倒なので、先に止める
 need_deploy_id = $(if $(DEPLOY_ID_$(1)),,$(error DEPLOY_ID_$(1) が targets.mk にありません))
@@ -125,7 +126,7 @@ targets:
 help:
 	@echo "使い方: make <コマンド> [t=<展開先>]"
 	@echo ""
-	@echo "  全展開先が対象（t で1つに絞れる）"
+	@echo "  全展開先が対象（t で絞れる。複数は t=\"a b\"）"
 	@echo "    push            スクリプトをクラウドに反映"
 	@echo "    release         push してデプロイを更新"
 	@echo "    deploy d=説明   デプロイを更新（URLは変わらない）"
