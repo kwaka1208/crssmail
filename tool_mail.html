@@ -61,6 +61,8 @@
     .placeholder { color: var(--muted); }
 
     .editor { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    /* 右列はプレビュー本文を伸ばして、左列（本文入力欄）と下端を揃える */
+    .editor > div:last-child { display: flex; flex-direction: column; }
     @media (max-width: 760px) { .editor { grid-template-columns: 1fr; } }
     .field { margin-bottom: 12px; }
     .field label { display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px; }
@@ -68,7 +70,8 @@
       width: 100%; font: inherit; padding: 8px; border: 1px solid var(--border);
       border-radius: var(--radius); background: var(--surface); color: var(--text);
     }
-    .field textarea { min-height: max(320px, 50vh); resize: vertical; line-height: 1.7; }
+    #settings-form .field:last-child { margin-bottom: 0; }
+    .field textarea { min-height: max(160px, 25vh); resize: vertical; line-height: 1.7; }
     .inserts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
     .inserts .label { font-size: 13px; color: var(--muted); }
     .inserts button { padding: 2px 10px; font-size: 13px; background: var(--accent-weak); border-color: transparent; color: var(--accent); }
@@ -106,13 +109,14 @@
     .list td.readonly { color: var(--muted); padding: 0 8px; }
     .list .empty { padding: 16px; color: var(--muted); text-align: center; }
 
-    .preview { background: var(--bg); border-radius: var(--radius); padding: 12px; }
+    .preview { background: var(--bg); border-radius: var(--radius); padding: 12px; flex: 1; display: flex; flex-direction: column; }
     .preview-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; }
     .preview-nav .pos { margin-right: auto; color: var(--muted); }
     .preview dl { margin: 0 0 8px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
     .preview dt { color: var(--muted); }
     .preview dd { margin: 0; word-break: break-all; }
-    .preview .body { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; white-space: pre-wrap; word-break: break-word; min-height: max(200px, 40vh); }
+    .preview .body { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; white-space: pre-wrap; word-break: break-word; flex: 1 1 0; min-height: 0; overflow: auto; }
+    @media (max-width: 760px) { .preview .body { min-height: 160px; } }
     .preview .subject { font-weight: bold; }
     mark.missing { background: #fdecea; color: var(--danger); }
     .test-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
