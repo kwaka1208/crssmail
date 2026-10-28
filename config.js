@@ -2,12 +2,26 @@
 // データの保存先は次のどちらか
 //   標準：マイドライブ/<folderName>/<ツールのスプレッドシート>
 //   Script Properties の DATA_ROOT_FOLDER_ID にフォルダIDがあるとき：<そのフォルダ>/<メールアドレス>/<ツールのスプレッドシート>
+// アプリ名は Script Properties の APP_NAME で、バージョンは APP_VERSION で変えられる（なければ name / version を使う）
 const APP = {
-  name: 'crssworks',
+  name: 'crssworks',                          // アプリ名の既定値（APP_NAME がないときに使う）
   version: '1.0',                             // crssworks 全体のバージョン（x.x か x.xx。画面では先頭に v を付ける）。共通部分を変えてリリースするたびに上げる
   folderName: 'crssworks',                    // 標準の保存先としてマイドライブ直下に作るフォルダ
   rootFolderProperty: 'DATA_ROOT_FOLDER_ID',  // 保存先のルートフォルダを指定する Script Properties のキー
+  appNameProperty: 'APP_NAME',                // 画面に出すアプリ名を指定する Script Properties のキー
+  versionProperty: 'APP_VERSION',             // 画面に出すバージョンを指定する Script Properties のキー
 };
+
+// 画面に出すアプリ名（Script Properties の APP_NAME。なければ APP.name）
+function getAppName_() {
+  return (PropertiesService.getScriptProperties().getProperty(APP.appNameProperty) || '').trim() || APP.name;
+}
+
+// 画面に出すバージョン（Script Properties の APP_VERSION。なければ APP.version）
+// 画面で先頭に v を付けるので、値の先頭の v は取り除く
+function getAppVersion_() {
+  return (PropertiesService.getScriptProperties().getProperty(APP.versionProperty) || '').trim().replace(/^v/i, '') || APP.version;
+}
 
 // ツールの定義（一覧の表示順）
 //   id：URL の ?tool= と UserProperties のキーに使うので、変えないこと
