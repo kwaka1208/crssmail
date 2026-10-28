@@ -217,6 +217,8 @@ function getStore_() {
 }
 
 // ツールの保存先スプレッドシートを返す。なければ create(folder, tool) で作成する。
+// フォルダは一覧を開いたときに doGet で作る。ここでも getDataFolder_ を通すので、
+// ツールの URL を直接開いてフォルダがまだないときも作られる（ツールごとにフォルダ作成を書く必要はない）。
 // 保存した ID はルートフォルダごとに分けて持つので、ルートを変えると新しい場所に作られる
 function getToolStore_(tool, create) {
   const rootId = getDataRootId_();

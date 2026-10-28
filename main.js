@@ -13,7 +13,21 @@ function doGet(e) {
   template.tools = TOOLS;
   template.user = Session.getActiveUser().getEmail();
   template.shortUrl = PropertiesService.getScriptProperties().getProperty('SHORT_URL') || '';
+  // 一覧を開いたときに保存先フォルダを用意する。各ツールはこの中に自分のファイルを作る
+  template.folderError = tool ? '' : prepareDataFolder_();
   return template.evaluate()
     .setTitle(tool ? `${tool.name} - ${template.appName}` : template.appName)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// 保存先フォルダを作成する。失敗しても一覧は出したいので、例外は投げずに画面に出すメッセージを返す
+function prepareDataFolder_() {
+  try {
+    getDataFolder_(getDataRootId_());
+    return '';
+  } catch (e) {
+    if (e instanceof UserError) return e.message;
+    console.error(`保存先フォルダを用意できませんでした: ${e.stack || e}`);
+    return '保存先フォルダを用意できませんでした。再読み込みしてください。';
+  }
 }
