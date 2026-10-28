@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #1f2933;
+      --muted: #6b7280;
+      --border: #d9dde3;
+      --accent: #1f4e8c;
+      --accent-weak: #e8eef7;
+      --danger: #b42318;
+      --radius: 8px;
+      --footer-h: 36px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      padding-bottom: var(--footer-h);
+    }
+    a { color: var(--accent); }
+    button {
+      font: inherit;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: var(--radius);
+      padding: 6px 14px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: default; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .app-header {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+      padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .app-header h1 { font-size: 18px; margin: 0; margin-right: auto; }
+    .app-header h1 .version { font-size: 12px; font-weight: normal; color: var(--muted); }
+    .app-header .brand { font-weight: bold; color: var(--muted); text-decoration: none; }
+    .app-header .brand::after { content: " /"; }
+    .app-header .meta { font-size: 13px; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+
+    main { max-width: 1800px; margin: 0 auto; padding: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .set-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .set-head label { font-weight: bold; }
+    .set-head select {
+      font: inherit; font-weight: bold; padding: 6px 8px; min-width: min(320px, 100%);
+      border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
+    }
+    .set-head .add { border-style: dashed; color: var(--muted); }
+    .placeholder { color: var(--muted); }
+
+    .editor { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 760px) { .editor { grid-template-columns: 1fr; } }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px; }
+    .field input, .field select, .field textarea {
+      width: 100%; font: inherit; padding: 8px; border: 1px solid var(--border);
+      border-radius: var(--radius); background: var(--surface); color: var(--text);
+    }
+    .field textarea { min-height: max(320px, 50vh); resize: vertical; line-height: 1.7; }
+    .inserts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
+    .inserts .label { font-size: 13px; color: var(--muted); }
+    .inserts button { padding: 2px 10px; font-size: 13px; background: var(--accent-weak); border-color: transparent; color: var(--accent); }
+    .save-bar {
+      position: sticky; bottom: var(--footer-h); z-index: 5; /* 表の見出し（1）より手前、フッター（10）より奥 */
+      display: flex; align-items: center; gap: 12px;
+      margin: 16px -16px -16px; padding: 12px 16px; background: var(--surface);
+      border-top: 1px solid var(--border); border-radius: 0 0 var(--radius) var(--radius);
+    }
+    .save-bar .status { font-size: 13px; color: var(--muted); }
+
+    .list-title { font-size: 16px; margin: 24px 0 8px; }
+    .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .list-toolbar .count { font-size: 13px; color: var(--muted); }
+    .list-footer { margin-top: 8px; }
+    .list th.add-col { padding: 2px 6px; }
+    .list th.add-col button { white-space: nowrap; font-size: 12px; padding: 2px 8px; border-style: dashed; color: var(--muted); background: var(--surface); }
+    .list td.row-actions { text-align: center; }
+    .hint { font-size: 13px; color: var(--muted); margin: 8px 0; }
+    .list-wrap { overflow: auto; max-height: 60vh; border: 1px solid var(--border); border-radius: var(--radius); }
+    table.list { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+    .list th, .list td { border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 0; white-space: nowrap; }
+    .list th { position: sticky; top: 0; z-index: 1; background: #eef0f3; padding: 6px 8px; text-align: left; font-weight: bold; }
+    .list th .col-actions { display: inline-flex; gap: 2px; margin-left: 4px; }
+    .list th .col-actions button, .list td button { padding: 0 6px; font-size: 12px; border-color: transparent; background: transparent; color: var(--muted); }
+    .list td input[type="text"] { width: 100%; min-width: 120px; border: 1px solid transparent; padding: 6px 8px; font: inherit; background: transparent; color: var(--text); }
+    .list td input[type="text"]:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+    .list td input.invalid { border-color: var(--danger); background: #fdecea; }
+    .list td .text-wrap { display: flex; align-items: center; }
+    .list td .text-wrap input[readonly] { cursor: pointer; }
+    .list td .text-wrap button { visibility: hidden; }
+    .list td .text-wrap:hover button, .list td .text-wrap:focus-within button { visibility: visible; }
+    .list td.num { color: var(--muted); text-align: right; padding: 0 8px; }
+    .list td.check, .list th.check { text-align: center; padding: 0 8px; }
+    .list td.readonly { color: var(--muted); padding: 0 8px; }
+    .list .empty { padding: 16px; color: var(--muted); text-align: center; }
+
+    .preview { background: var(--bg); border-radius: var(--radius); padding: 12px; }
+    .preview-nav { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+    .preview-nav .pos { margin-right: auto; color: var(--muted); }
+    .preview dl { margin: 0 0 8px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+    .preview dt { color: var(--muted); }
+    .preview dd { margin: 0; word-break: break-all; }
+    .preview .body { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; white-space: pre-wrap; word-break: break-word; min-height: max(200px, 40vh); }
+    .preview .subject { font-weight: bold; }
+    mark.missing { background: #fdecea; color: var(--danger); }
+    .test-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+    .test-send .status { font-size: 13px; color: var(--muted); }
+    .preview-warning { color: var(--danger); font-size: 13px; margin: 0 0 8px; }
+
+    /* フッターは画面の最下部に固定する。高さは --footer-h で決め、本文の下に同じだけ余白を取る */
+    footer {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+      height: var(--footer-h); padding: 0 16px; font-size: 12px; color: var(--muted);
+      display: flex; align-items: center; gap: 16px; justify-content: space-between;
+      background: var(--surface); border-top: 1px solid var(--border); white-space: nowrap;
+    }
+    footer > span { overflow: hidden; text-overflow: ellipsis; }
+    footer a { color: var(--muted); }
+
+    .notice { margin: 16px; padding: 12px 16px; border-radius: var(--radius); }
+    .notice.error { background: #fdecea; color: var(--danger); }
+    .loading { padding: 48px 16px; text-align: center; color: var(--muted); }
+    [hidden] { display: none !important; }
+
+    dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: min(420px, calc(100% - 32px)); }
+    dialog::backdrop { background: rgba(0, 0, 0, .3); }
+    dialog h3 { margin: 0 0 12px; font-size: 16px; }
+    dialog input { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+    dialog textarea { width: 100%; min-height: 12em; resize: vertical; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+    dialog .error { color: var(--danger); font-size: 13px; min-height: 1.6em; }
+    dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+    .list td.attach-cell { padding: 2px 6px; }
+    .list td button.attach { color: var(--accent); white-space: nowrap; }
+    .list td button.attach.invalid { color: var(--danger); background: #fdecea; }
+    dialog.wide { width: min(760px, calc(100% - 32px)); }
+    .attach-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); max-height: 30vh; overflow: auto; }
+    .attach-list li, .file-results li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .attach-list li:last-child, .file-results li:last-child { border-bottom: none; }
+    .attach-list .name, .file-results .name { margin-right: auto; word-break: break-all; }
+    .attach-list .size, .file-results .meta { color: var(--muted); white-space: nowrap; }
+    .attach-list .warn { color: var(--danger); font-size: 12px; }
+    .attach-list .empty, .file-results .empty { color: var(--muted); }
+    .send-summary { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 14px; }
+    .send-summary dt { color: var(--muted); }
+    .send-summary dd { margin: 0; word-break: break-all; }
+    .send-problems { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); max-height: 30vh; overflow: auto; font-size: 13px; }
+    .send-problems li { padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: pre-wrap; }
+    .send-problems li:last-child { border-bottom: none; }
+    .send-problems li.error { color: var(--danger); }
+    .send-progress { margin: 0 0 12px; font-size: 14px; }
+    .send-progress progress { display: block; width: 100%; margin-bottom: 4px; }
+    .attach-total { font-size: 13px; color: var(--muted); margin: 6px 0 12px; }
+    .attach-total.over { color: var(--danger); }
+    .attach-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+    .attach-tabs button { border-radius: var(--radius) var(--radius) 0 0; border-bottom: none; background: transparent; font-size: 13px; }
+    .attach-tabs button[aria-selected="true"] { background: var(--accent-weak); color: var(--accent); font-weight: bold; }
+    .attach-panel { padding: 12px 0; }
+    .attach-panel form { display: flex; gap: 8px; }
+    .attach-panel form input { flex: 1; }
+    .file-results { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); max-height: 30vh; overflow: auto; }
+    .file-results button, .attach-list button { padding: 2px 10px; font-size: 12px; }
+    .panel-status { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 1.6em; }
+    .panel-status.error { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <a class="brand" href="<?= baseUrl ?>" title="ツール一覧へ"><?= APP.name ?></a>
+    <h1><?= tool.name ?> <span class="version">v<?= tool.version ?></span></h1>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div id="error" class="notice error" hidden></div>
+  <div id="loading" class="loading">読み込み中…</div>
+
+  <div id="app" hidden>
+    <main>
+      <section class="card">
+        <div class="set-head">
+          <label for="set-select">セット</label>
+          <select id="set-select"></select>
+          <button type="button" id="btn-rename">名前を変更</button>
+          <button type="button" id="btn-duplicate">複製</button>
+          <button type="button" class="add" id="btn-create">＋ 新しいセット</button>
+        </div>
+        <p class="placeholder" id="set-loading">読み込み中…</p>
+        <div id="set-body" hidden>
+        <div class="editor">
+          <form id="settings-form" autocomplete="off">
+            <div class="field">
+              <label for="f-fromName">送信者名</label>
+              <input type="text" id="f-fromName" name="fromName" maxlength="100">
+            </div>
+            <div class="field">
+              <label for="f-fromAddress">送信元アドレス</label>
+              <select id="f-fromAddress" name="fromAddress"></select>
+            </div>
+            <div class="field">
+              <label for="f-subject">件名</label>
+              <input type="text" id="f-subject" name="subject" maxlength="250">
+            </div>
+            <div class="inserts" id="inserts"></div>
+            <div class="field">
+              <label for="f-body">本文</label>
+              <textarea id="f-body" name="body"></textarea>
+            </div>
+          </form>
+          <div>
+          <div class="test-send">
+            <button type="button" id="btn-test">テスト送信（自分宛て）</button>
+            <span class="status" id="test-status" aria-live="polite"></span>
+          </div>
+          <div class="preview" aria-live="polite">
+            <div class="preview-nav">
+              <span class="pos" id="preview-pos"></span>
+              <button type="button" id="preview-prev">前へ</button>
+              <button type="button" id="preview-next">次へ</button>
+            </div>
+            <p class="preview-warning" id="preview-warning" hidden></p>
+            <dl id="preview-meta"></dl>
+            <div class="body" id="preview-body"></div>
+          </div>
+          </div>
+        </div>
+
+        <h3 class="list-title">送信先リスト</h3>
+        <div class="list-toolbar">
+          <span class="count" id="list-count"></span>
+        </div>
+        <p class="hint">Excel やスプレッドシートからコピーした範囲は、起点のセルを選んで貼り付けられます。宛先・CC・BCC に複数のアドレスを入れるときはカンマで区切ります。</p>
+        <div class="list-wrap">
+          <table class="list" id="list"></table>
+        </div>
+        <div class="list-footer">
+          <button type="button" id="btn-add-row">＋ 行を追加</button>
+        </div>
+
+        <div class="save-bar">
+          <button type="button" class="primary" id="btn-save" disabled>保存</button>
+          <button type="button" id="btn-send">送信…</button>
+          <span class="status" id="save-status"></span>
+        </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <span id="short-url"></span>
+    <a href="https://crssrds.jp/" target="_blank" rel="noopener noreferrer">© crossroads inc.</a>
+  </footer>
+
+  <dialog id="name-dialog">
+    <form method="dialog" id="name-form">
+      <h3 id="name-dialog-title"></h3>
+      <input type="text" id="name-input" maxlength="50" required>
+      <div class="error" id="name-error"></div>
+      <div class="actions">
+        <button type="button" id="name-cancel">キャンセル</button>
+        <button type="submit" class="primary" id="name-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="text-dialog" class="wide">
+    <form method="dialog" id="text-form">
+      <h3 id="text-dialog-title"></h3>
+      <textarea id="text-input"></textarea>
+      <div class="actions">
+        <button type="button" id="text-cancel">キャンセル</button>
+        <button type="submit" class="primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="attach-dialog" class="wide">
+    <h3 id="attach-title">添付ファイル</h3>
+    <ul class="attach-list" id="attach-list"></ul>
+    <div class="attach-total" id="attach-total"></div>
+
+    <div class="attach-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="drive">Drive から選ぶ</button>
+      <button type="button" role="tab" data-tab="url">URL で追加</button>
+    </div>
+    <div class="attach-panel" data-panel="drive">
+      <form id="drive-form">
+        <input type="search" id="drive-q" placeholder="ファイル名で検索（空欄なら最近のファイル）">
+        <button type="submit">検索</button>
+      </form>
+      <ul class="file-results" id="drive-results"></ul>
+    </div>
+    <div class="attach-panel" data-panel="url">
+      <form id="url-form">
+        <input type="url" id="url-input" placeholder="https://drive.google.com/file/d/...">
+        <button type="submit">追加</button>
+      </form>
+      <div class="panel-status" id="url-status"></div>
+    </div>
+
+    <div class="actions">
+      <button type="button" id="attach-cancel">キャンセル</button>
+      <button type="button" class="primary" id="attach-apply">適用</button>
+    </div>
+  </dialog>
+
+  <dialog id="send-dialog" class="wide">
+    <h3 id="send-title">送信の確認</h3>
+    <dl class="send-summary" id="send-summary"></dl>
+    <ul class="send-problems" id="send-problems" hidden></ul>
+    <div class="send-progress" id="send-progress" aria-live="polite" hidden>
+      <progress id="send-bar" value="0" max="1"></progress>
+      <div id="send-count"></div>
+    </div>
+    <ul class="send-problems" id="send-failures" hidden></ul>
+    <div class="error" id="send-error"></div>
+    <div class="actions">
+      <button type="button" id="send-cancel">キャンセル</button>
+      <button type="button" class="primary" id="send-ok">送信する</button>
+      <button type="button" id="send-stop" hidden>中断</button>
+      <button type="button" class="primary" id="send-close" hidden>閉じる</button>
+    </div>
+  </dialog>
+
+  <script>
+    const FIXED = <?!= JSON.stringify(SET_LAYOUT.fixedColumns) ?>; // 送信先リストの固定列
+    const MAX_ROWS = <?!= SET_LAYOUT.maxRows ?>;
+    const MAX_ATTACHMENT_BYTES = <?!= SET_LAYOUT.maxAttachmentBytes ?>;
+    const HEADER_ROW = <?!= SET_LAYOUT.headerRow ?>;
+    const BATCH_SIZE = <?!= SEND.batchSize ?>; // 1回の呼び出しで送る件数
+    const MAIL_COLUMNS = ['宛先', 'CC', 'BCC'];
+    const FIELDS = ['fromName', 'fromAddress', 'subject', 'body'];
+
+    const state = {
+      sets: [], current: null, user: '', senders: [],
+      set: null,          // 表示中のセットの中身 { fromName, …, columns, rows }
+      dirty: false,       // 未保存の変更があるか
+      version: 0,         // 変更のたびに増やす（保存中の変更を見分けるため）
+      previewIndex: 0,
+      lastFocused: null,  // 差し込みボタンの挿入先（件名 or 本文）
+    };
+    const $ = id => document.getElementById(id);
+
+    // 選択中のセットは、ブラウザに覚えさせる（使えない環境では覚えない）
+    const remember = {
+      get() { try { return localStorage.getItem('currentSet'); } catch (e) { return null; } },
+      set(v) { try { localStorage.setItem('currentSet', v); } catch (e) { /* 何もしない */ } },
+    };
+
+    // サーバー関数を呼び、{ ok, data, error } を Promise で返す
+    function call(name, ...args) {
+      return new Promise(resolve => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler(e => {
+            console.error(e);
+            resolve({ ok: false, error: '通信に失敗しました。再読み込みしてください。' });
+          })[name](...args);
+      });
+    }
+
+    function showError(message) {
+      $('error').textContent = message;
+      $('error').hidden = !message;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function renderMeta(data) {
+      $('meta').innerHTML = `
+        <span>${escapeHtml(data.user)}</span>
+        <a href="${escapeHtml(data.storeUrl)}" target="_blank" rel="noopener">データ（スプレッドシート）を開く</a>`;
+      if (data.shortUrl) {
+        $('short-url').innerHTML = `共有・ブックマークにはこちら：<a href="${escapeHtml(data.shortUrl)}">${escapeHtml(data.shortUrl)}</a>`;
+      }
+    }
+
+    function renderSetSelect() {
+      $('set-select').innerHTML = state.sets.map(name =>
+        `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      $('set-select').value = state.current || '';
+      $('set-select').disabled = !state.sets.length;
+      $('btn-rename').disabled = $('btn-duplicate').disabled = !state.current;
+    }
+
+    // 未保存の変更があれば、破棄してよいか確認する
+    function confirmDiscard() {
+      return !state.dirty || confirm('保存していない変更があります。破棄してよいですか？');
+    }
+
+    // セットを選び、中身を読み込む
+    async function selectSet(name) {
+      state.current = state.sets.includes(name) ? name : state.sets[0] || null;
+      remember.set(state.current);
+      renderSetSelect();
+      state.set = null;
+      setDirty(false);
+      $('set-body').hidden = true;
+      $('set-loading').hidden = false;
+      if (!state.current) { $('set-loading').textContent = 'セットがありません。「＋ 新しいセット」から作成してください。'; return; }
+      $('set-loading').textContent = '読み込み中…';
+
+      const requested = state.current;
+      const res = await call('getSet', requested);
+      if (requested !== state.current) return; // 読み込み中に別のセットへ切り替えた
+      if (!res.ok) { $('set-loading').textContent = res.error; return; }
+      state.set = res.data;
+      if (!state.set.rows.length) state.set.rows.push(blankRow());
+      state.previewIndex = 0;
+      renderSet();
+    }
+
+    function renderSet() {
+      renderForm();
+      renderInserts();
+      renderList();
+      renderPreview();
+      $('set-loading').hidden = true;
+      $('set-body').hidden = false;
+      $('save-status').textContent = '';
+      $('test-status').textContent = '';
+    }
+
+    // --- 保存 ---
+
+    function setDirty(dirty) {
+      state.dirty = dirty;
+      $('btn-save').disabled = !dirty;
+      if (dirty) $('save-status').textContent = '未保存の変更があります';
+    }
+
+    function markChanged() {
+      state.version++;
+      setDirty(true);
+    }
+
+    // 保存できたら（または保存する必要がなければ）true を返す
+    async function save() {
+      if (!state.dirty || !state.set) return !!state.set;
+      const name = state.current;
+      const version = state.version;
+      const settings = readForm();
+      const payload = { settings, columns: state.set.columns, rows: state.set.rows, revision: state.set.revision };
+      $('btn-save').disabled = true;
+      $('save-status').textContent = '保存中…';
+      const res = await call('saveSet', name, payload);
+      if (name !== state.current) return false;
+      if (!res.ok) {
+        $('btn-save').disabled = false;
+        $('save-status').textContent = res.error;
+        return false;
+      }
+      Object.assign(state.set, settings, { revision: res.data.revision });
+      // 保存中に入力された変更は未保存のまま残す
+      const changed = version !== state.version;
+      setDirty(changed);
+      if (!changed) $('save-status').textContent = '保存しました';
+      return true;
+    }
+
+    $('btn-save').onclick = save;
+    document.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); save(); }
+    });
+    window.addEventListener('beforeunload', e => {
+      if (state.dirty || sending.mode === 'sending') { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    // --- 送信元・件名・本文の編集 ---
+
+    function renderForm() {
+      const set = state.set;
+      const options = [{ value: '', label: `自分のアドレス（${state.user}）` }]
+        .concat(state.senders.slice(1).map(a => ({ value: a, label: a })));
+      // 保存済みのアドレスが使えなくなっていても、選択肢として残して気付けるようにする
+      if (set.fromAddress && !options.some(o => o.value === set.fromAddress)) {
+        options.push({ value: set.fromAddress, label: `${set.fromAddress}（使用できません）` });
+      }
+      $('f-fromAddress').innerHTML = options.map(o =>
+        `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
+      FIELDS.forEach(k => $(`f-${k}`).value = set[k]);
+    }
+
+    function insertColumns() {
+      return state.set.columns.slice(FIXED.length);
+    }
+
+    function renderInserts() {
+      const cols = insertColumns();
+      $('inserts').innerHTML = cols.length
+        ? '<span class="label">差し込み：</span>' + cols.map(c =>
+            `<button type="button" data-insert="${escapeHtml(c)}">{${escapeHtml(c)}}</button>`).join('')
+        : '<span class="label">差し込み項目はありません（送信先リストに列を追加すると使えます）</span>';
+    }
+
+    function readForm() {
+      return Object.fromEntries(FIELDS.map(k => [k, $(`f-${k}`).value]));
+    }
+
+    $('settings-form').onsubmit = e => { e.preventDefault(); save(); };
+    $('settings-form').oninput = () => { markChanged(); renderPreview(); };
+    $('f-subject').onfocus = $('f-body').onfocus = e => state.lastFocused = e.target;
+
+    // 差し込みボタン：最後にカーソルがあった欄（既定は本文）のカーソル位置に挿入する
+    $('inserts').onclick = e => {
+      const btn = e.target.closest('[data-insert]');
+      if (!btn) return;
+      const el = state.lastFocused || $('f-body');
+      const text = `{${btn.dataset.insert}}`;
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      el.setRangeText(text, start, end, 'end');
+      el.focus();
+      markChanged();
+      renderPreview();
+    };
+
+    // --- プレビュー ---
+
+    function isBlankRow(r) {
+      return r.every(v => v === '' || v === false);
+    }
+
+    // {列名} を行の値で置き換えた HTML を返す。対応する列がないものは赤く表示する
+    function renderTemplate(text, row, missing) {
+      const cols = insertColumns();
+      return escapeHtml(text).replace(/\{([^{}\n]+)\}/g, (all, key) => {
+        const k = key.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+        if (!cols.includes(k)) {
+          missing.add(k);
+          return `<mark class="missing">${all}</mark>`;
+        }
+        return row ? escapeHtml(row[k]) : all;
+      });
+    }
+
+    // 差し込みだけでできた行で、差し込む値がすべて空なら、その行を削除する
+    // （列がない差し込みを含む行は、気付けるように残す。送信時も同じ規則）
+    function dropEmptyInsertLines(text, row) {
+      if (!row) return text;
+      const cols = insertColumns();
+      return text.split('\n').filter(line => {
+        if (!/^\s*(\{[^{}\n]+\}\s*)+$/.test(line)) return true;
+        const keys = [...line.matchAll(/\{([^{}\n]+)\}/g)].map(m => m[1]);
+        return keys.some(k => !cols.includes(k) || String(row[k]).trim() !== '');
+      }).join('\n');
+    }
+
+    function renderPreview() {
+      const set = state.set;
+      if (!set) return;
+      const rows = set.rows.filter(r => !isBlankRow(r))
+        .map(r => Object.fromEntries(set.columns.map((c, i) => [c, r[i]])));
+      state.previewIndex = Math.min(state.previewIndex, Math.max(rows.length - 1, 0));
+      const row = rows[state.previewIndex];
+      const form = readForm();
+      const missing = new Set();
+
+      $('preview-pos').textContent = rows.length
+        ? `送信先 ${state.previewIndex + 1} / ${rows.length} 件目でプレビュー`
+        : '送信先がないため、差し込み前の状態で表示しています';
+      $('preview-prev').disabled = state.previewIndex <= 0;
+      $('preview-next').disabled = state.previewIndex >= rows.length - 1;
+
+      const from = form.fromAddress || state.user;
+      $('preview-meta').innerHTML = `
+        <dt>送信元</dt><dd>${escapeHtml(form.fromName ? `${form.fromName} <${from}>` : from)}</dd>
+        <dt>宛先</dt><dd>${escapeHtml(row ? row['宛先'] : '')}</dd>
+        <dt>件名</dt><dd class="subject">${renderTemplate(form.subject, row, missing)}</dd>`;
+      $('preview-body').innerHTML = renderTemplate(dropEmptyInsertLines(form.body, row), row, missing);
+
+      $('preview-warning').hidden = !missing.size;
+      $('preview-warning').textContent = missing.size
+        ? `送信先リストにない差し込み項目があります：${[...missing].map(m => `{${m}}`).join(' ')}`
+        : '';
+    }
+
+    $('preview-prev').onclick = () => { state.previewIndex--; renderPreview(); };
+    $('preview-next').onclick = () => { state.previewIndex++; renderPreview(); };
+
+    // --- テスト送信 ---
+
+    // プレビュー中の送信先の内容で、自分宛てに送る（未保存の変更があれば先に保存する）
+    async function sendTestMail() {
+      const set = state.set;
+      if (!set) return;
+      const rows = set.rows.filter(r => !isBlankRow(r));
+      const status = $('test-status');
+      if (!rows.length) { status.textContent = '送信先がないため、テスト送信できません。'; return; }
+      $('btn-test').disabled = true;
+      try {
+        if (!await save() || state.dirty) { status.textContent = '保存できなかったため、送信しませんでした。'; return; }
+        const name = state.current;
+        const position = Math.min(state.previewIndex, rows.length - 1);
+        const to = String(rows[position][set.columns.indexOf('宛先')]).trim();
+        status.textContent = 'テスト送信中…';
+        const res = await call('sendTest', name, position, to);
+        if (name !== state.current) return;
+        if (!res.ok) { status.textContent = res.error; return; }
+        const notes = res.data.problems.length ? `（注意：${res.data.problems.join(' / ')}）` : '';
+        status.textContent = `${position + 1} 件目の内容で ${res.data.to} 宛てにテスト送信しました${notes}`;
+      } finally {
+        $('btn-test').disabled = false;
+      }
+    }
+
+    $('btn-test').onclick = sendTestMail;
+
+    // --- 送信 ---
+
+    // 確認ダイアログで表示中の送信内容。mode は confirm（確認）→ sending（送信中）→ done（結果）
+    // seq は送信中の回の番号（回が終わったら 0。遅れて届いた途中経過で表示を戻さないため）
+    const sending = { name: null, prepared: null, mode: 'confirm', stopRequested: false, seq: 0, token: '' };
+
+    // 保存してから送信前のチェックをし、確認ダイアログを開く
+    async function openSendDialog() {
+      if (!state.set) return;
+      $('btn-send').disabled = true;
+      try {
+        if (!await save() || state.dirty) { $('save-status').textContent = '保存できなかったため、送信を中止しました。'; return; }
+        const name = state.current;
+        $('save-status').textContent = '送信前のチェック中…';
+        const res = await call('prepareSend', name);
+        if (name !== state.current) return;
+        if (!res.ok) { $('save-status').textContent = res.error; return; }
+        $('save-status').textContent = '';
+        sending.name = name;
+        sending.prepared = res.data;
+        setSendMode('confirm');
+        renderSendDialog();
+        $('send-dialog').showModal();
+      } finally {
+        $('btn-send').disabled = false;
+      }
+    }
+
+    function renderSendDialog() {
+      const p = sending.prepared;
+      $('send-summary').innerHTML = `
+        <dt>セット</dt><dd>${escapeHtml(sending.name)}</dd>
+        <dt>送信元</dt><dd>${escapeHtml(p.fromName ? `${p.fromName} <${p.fromAddress}>` : p.fromAddress)}</dd>
+        <dt>送信件数</dt><dd>${p.targets.length} 通</dd>
+        <dt>宛先の数</dt><dd>${p.recipients} 件（CC・BCC を含む）／ 今日の残り送信数 ${p.remaining} 件</dd>`;
+
+      const more = p.problemCount - p.problems.length;
+      $('send-problems').hidden = !p.problems.length;
+      $('send-problems').innerHTML = p.problems.map(x =>
+        `<li class="${x.level === 'error' ? 'error' : ''}">${escapeHtml(x.message)}</li>`).join('')
+        + (more > 0 ? `<li>ほか ${more} 件</li>` : '');
+
+      const reasons = [];
+      if (!p.targets.length) reasons.push('送信する行がありません。送信先リストの「送信」をオンにしてください。');
+      if (p.problems.some(x => x.level === 'error')) reasons.push('赤字の問題を直してから送信してください。');
+      if (p.recipients > p.remaining) reasons.push('宛先の数が今日の残り送信数を超えています。');
+      $('send-error').textContent = reasons.join(' ');
+      $('send-ok').disabled = reasons.length > 0;
+    }
+
+    function setSendMode(mode) {
+      sending.mode = mode;
+      $('send-title').textContent = { confirm: '送信の確認', sending: '送信中', done: '送信の結果' }[mode];
+      $('send-problems').hidden = mode !== 'confirm' || !sending.prepared.problems.length;
+      $('send-progress').hidden = mode === 'confirm';
+      $('send-failures').hidden = true;
+      $('send-cancel').hidden = $('send-ok').hidden = mode !== 'confirm';
+      $('send-stop').hidden = mode !== 'sending';
+      $('send-stop').disabled = false;
+      $('send-close').hidden = mode !== 'done';
+      if (mode !== 'confirm') $('send-error').textContent = '';
+    }
+
+    function renderSendProgress(done, total, sent, failed) {
+      $('send-bar').max = total;
+      $('send-bar').value = done;
+      $('send-count').textContent = `${done} / ${total} 通を処理（送信 ${sent} 通、失敗 ${failed} 通）`
+        + (sending.mode === 'sending' && sending.stopRequested ? '　中断しています…' : '');
+    }
+
+    // targets を BATCH_SIZE 件ずつ送る。時間切れなどで送れなかった行（retry）は次の回に回す
+    async function runSend() {
+      const name = sending.name;
+      const queue = sending.prepared.targets.slice();
+      const total = queue.length;
+      let revision = sending.prepared.revision;
+      let sent = 0;
+      const failures = [];
+      let stopReason = '';
+      let uncertain = false; // 呼び出しが失敗し、送れたかどうか分からない行がある
+      const token = Date.now().toString(36) + Math.random().toString(36).slice(2); // 途中経過の問い合わせと中断に使う
+      sending.token = token;
+      let seq = 0;
+
+      sending.stopRequested = false;
+      setSendMode('sending');
+      renderSendProgress(0, total, 0, 0);
+      while (queue.length) {
+        if (sending.stopRequested) { stopReason = '中断しました。'; break; }
+        const before = { done: total - queue.length, sent: sent, failed: failures.length };
+        const batch = queue.splice(0, BATCH_SIZE);
+        sending.seq = ++seq;
+        // 返事を待つあいだ、1通ごとの進み具合を問い合わせて表示する
+        const timer = setInterval(async () => {
+          const p = await call('getSendProgress', token);
+          if (!p.ok || !p.data || p.data.seq !== seq || sending.seq !== seq) return;
+          renderSendProgress(before.done + p.data.processed, total, before.sent + p.data.sent, before.failed + p.data.failed);
+        }, 1500);
+        const res = await call('sendBatch', name, revision, batch, { token: token, seq: seq });
+        clearInterval(timer);
+        sending.seq = 0;
+        if (!res.ok) { queue.unshift(...batch); stopReason = res.error; uncertain = true; break; }
+        revision = res.data.revision;
+        const retry = [];
+        res.data.results.forEach(r => {
+          if (r.ok) sent++;
+          else if (r.retry) retry.push(batch.find(t => t.rowNumber === r.rowNumber));
+          else failures.push(`${r.rowNumber - HEADER_ROW}行目：${r.error}`);
+        });
+        queue.unshift(...retry);
+        renderSendProgress(total - queue.length, total, sent, failures.length);
+        if (sending.stopRequested) { stopReason = '中断しました。'; break; }
+        // 1通も進まなかったら、上限に達したなどで送れない状態なので止める
+        if (retry.length && retry.length === res.data.results.length) { stopReason = res.data.results[0].error; break; }
+      }
+
+      setSendMode('done');
+      renderSendProgress(total - queue.length, total, sent, failures.length);
+      if (queue.length) $('send-count').textContent += `、未送信 ${queue.length} 通`;
+      $('send-failures').hidden = !failures.length;
+      $('send-failures').innerHTML = failures.map(f => `<li class="error">${escapeHtml(f)}</li>`).join('');
+      $('send-error').textContent = [
+        stopReason,
+        uncertain ? `最後の ${BATCH_SIZE} 通までは、送れたかどうか分かりません。送信先リストの「送信日時」で確認してください。` : '',
+      ].filter(Boolean).join(' ');
+    }
+
+    function closeSendDialog() {
+      const reload = sending.mode === 'done';
+      sending.name = sending.prepared = null;
+      sending.mode = 'confirm';
+      $('send-dialog').close();
+      // 送信済みの記録（「送信」オフと送信日時）と新しい版番号を読み直す
+      if (reload) selectSet(state.current);
+    }
+
+    $('btn-send').onclick = openSendDialog;
+    $('send-cancel').onclick = closeSendDialog;
+    $('send-ok').onclick = runSend;
+    // 送っている1通が終わったら止まる（サーバーが1通ごとに中断の依頼を確かめる）
+    $('send-stop').onclick = () => {
+      sending.stopRequested = true;
+      $('send-stop').disabled = true;
+      $('send-count').textContent += '　中断しています…';
+      call('requestSendStop', sending.token);
+    };
+    $('send-close').onclick = closeSendDialog;
+    $('send-dialog').addEventListener('cancel', e => {
+      e.preventDefault(); // 送信中は閉じさせない。結果の画面では読み直しが要るので closeSendDialog を通す
+      if (sending.mode !== 'sending') closeSendDialog();
+    });
+
+    // --- 送信先リスト ---
+
+    function blankRow() {
+      return state.set.columns.map(c => c === '送信' ? false : '');
+    }
+
+    // カンマ区切りのメールアドレス（「名前 <address>」形式も可）を検証する。空は可（サーバー側と同じ規則）
+    function isValidAddressList(value) {
+      if (!value) return true;
+      return value.split(',').filter(a => a.trim()).every(a => {
+        const m = a.trim().match(/<([^<>]+)>$/);
+        return /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(m ? m[1] : a.trim());
+      });
+    }
+
+    function cellHtml(col, value, r, c) {
+      if (col === '送信') {
+        return `<td class="check"><input type="checkbox" data-r="${r}" data-c="${c}" ${value ? 'checked' : ''} aria-label="${r + 1}行目を送信"></td>`;
+      }
+      if (col === '送信日時') return `<td class="readonly">${escapeHtml(value)}</td>`;
+      if (col === '添付') {
+        const urls = splitAttachments(value);
+        const bad = urls.some(u => !extractFileId(u)) ? 'invalid' : '';
+        return `<td class="attach-cell"><button type="button" class="attach ${bad}" data-attach="${r}" aria-label="${r + 1}行目の添付ファイル">`
+          + (urls.length ? `📎 ${urls.length}件` : '＋ 添付') + '</button></td>';
+      }
+      // 差し込み列は複数行で編集できる。改行を含む値は1行の入力欄では編集せず、⏎ で表してダイアログで編集する
+      if (c >= FIXED.length) {
+        const multi = String(value).includes('\n');
+        const shown = multi ? String(value).replace(/\n/g, ' ⏎ ') : value;
+        return `<td><div class="text-wrap"><input type="text" data-r="${r}" data-c="${c}" value="${escapeHtml(shown)}"${multi ? ' readonly title="クリックで編集"' : ''} aria-label="${r + 1}行目の${escapeHtml(col)}">`
+          + `<button type="button" data-text-edit="${r}" data-text-col="${c}" title="複数行で編集" aria-label="${r + 1}行目の${escapeHtml(col)}を複数行で編集">⤢</button></div></td>`;
+      }
+      const invalid = MAIL_COLUMNS.includes(col) && !isValidAddressList(value) ? 'invalid' : '';
+      return `<td><input type="text" class="${invalid}" data-r="${r}" data-c="${c}" value="${escapeHtml(value)}" aria-label="${r + 1}行目の${escapeHtml(col)}"></td>`;
+    }
+
+    function renderList() {
+      const { columns, rows } = state.set;
+      const head = '<tr><th></th><th class="num">#</th>' + columns.map((col, i) => {
+        if (col === '送信') return '<th class="check"><input type="checkbox" id="check-all" aria-label="すべて送信対象にする"> 送信</th>';
+        const actions = i >= FIXED.length
+          ? `<span class="col-actions"><button type="button" data-col-rename="${i}" title="列名を変更">✎</button><button type="button" data-col-delete="${i}" title="列を削除">×</button></span>`
+          : '';
+        return `<th>${escapeHtml(col)}${actions}</th>`;
+      }).join('') + '<th class="add-col"><button type="button" id="btn-add-col" title="差し込み列を追加">＋ 列を追加</button></th></tr>';
+      const body = rows.map((r, ri) => '<tr>'
+        + `<td class="row-actions"><button type="button" data-row-delete="${ri}" title="${ri + 1}行目を削除">×</button></td>`
+        + `<td class="num">${ri + 1}</td>`
+        + columns.map((col, ci) => cellHtml(col, r[ci], ri, ci)).join('')
+        + '<td></td></tr>').join('');
+      $('list').innerHTML = `<thead>${head}</thead><tbody>${body}</tbody>`;
+      updateListStatus();
+    }
+
+    // 件数表示と「すべて選択」のチェック状態を更新する
+    function updateListStatus() {
+      const { columns, rows } = state.set;
+      const check = columns.indexOf('送信');
+      const to = columns.indexOf('宛先');
+      const filled = rows.filter(r => !isBlankRow(r));
+      const targets = filled.filter(r => r[check] && r[to]);
+      $('list-count').textContent = `${filled.length} 件（送信対象 ${targets.length} 件）`;
+      const all = $('check-all');
+      all.checked = filled.length > 0 && filled.every(r => r[check]);
+      all.indeterminate = !all.checked && filled.some(r => r[check]);
+    }
+
+    // セルの入力
+    $('list').addEventListener('input', e => {
+      const el = e.target;
+      if (el.type !== 'text' || el.dataset.r === undefined || el.readOnly) return;
+      const col = state.set.columns[el.dataset.c];
+      state.set.rows[el.dataset.r][el.dataset.c] = el.value;
+      if (MAIL_COLUMNS.includes(col)) el.classList.toggle('invalid', !isValidAddressList(el.value));
+      markChanged();
+      updateListStatus();
+      renderPreview();
+    });
+
+    // チェックボックス
+    $('list').addEventListener('change', e => {
+      const el = e.target;
+      if (el.type !== 'checkbox') return;
+      if (el.id === 'check-all') {
+        const check = state.set.columns.indexOf('送信');
+        state.set.rows.forEach(r => { if (!isBlankRow(r) || el.checked === false) r[check] = el.checked; });
+        renderList();
+      } else {
+        state.set.rows[el.dataset.r][el.dataset.c] = el.checked;
+        updateListStatus();
+      }
+      markChanged();
+    });
+
+    // 行・列の操作
+    $('list').addEventListener('click', e => {
+      if (e.target.matches('input[readonly]')) {
+        openTextDialog(Number(e.target.dataset.r), Number(e.target.dataset.c));
+        return;
+      }
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.id === 'btn-add-col') {
+        addColumn();
+      } else if (btn.dataset.textEdit !== undefined) {
+        openTextDialog(Number(btn.dataset.textEdit), Number(btn.dataset.textCol));
+      } else if (btn.dataset.attach !== undefined) {
+        openAttachDialog(Number(btn.dataset.attach));
+      } else if (btn.dataset.rowDelete !== undefined) {
+        state.set.rows.splice(Number(btn.dataset.rowDelete), 1);
+        if (!state.set.rows.length) state.set.rows.push(blankRow());
+        listChanged();
+      } else if (btn.dataset.colRename !== undefined) {
+        renameColumn(Number(btn.dataset.colRename));
+      } else if (btn.dataset.colDelete !== undefined) {
+        deleteColumn(Number(btn.dataset.colDelete));
+      }
+    });
+
+    // 差し込み列の値を複数行で編集するダイアログ
+    const textEdit = { r: null, c: null };
+
+    function openTextDialog(r, c) {
+      textEdit.r = r;
+      textEdit.c = c;
+      $('text-dialog-title').textContent = `${r + 1}行目の${state.set.columns[c]}`;
+      $('text-input').value = state.set.rows[r][c];
+      $('text-dialog').showModal();
+      $('text-input').focus();
+    }
+
+    $('text-form').onsubmit = () => {
+      state.set.rows[textEdit.r][textEdit.c] = $('text-input').value.replace(/\r\n?/g, '\n').trim();
+      listChanged();
+    };
+    $('text-cancel').onclick = () => $('text-dialog').close();
+
+    // 複数セルの貼り付け（Excel・スプレッドシートからのコピー）
+    $('list').addEventListener('paste', e => {
+      const el = e.target;
+      if (el.dataset.r === undefined) return;
+      const text = (e.clipboardData || window.clipboardData).getData('text');
+      if (!/[\t\n]/.test(text.replace(/\r?\n$/, ''))) return; // 1セルだけなら通常の貼り付け
+      e.preventDefault();
+      pasteTable(Number(el.dataset.r), Number(el.dataset.c), parseTsv(text));
+    });
+
+    // タブ区切りテキストを2次元配列にする（セル内改行を含む "…" にも対応）
+    function parseTsv(text) {
+      text = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+      const rows = [];
+      let row = [], cell = '', quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quoted) {
+          if (ch !== '"') cell += ch;
+          else if (text[i + 1] === '"') { cell += '"'; i++; }
+          else quoted = false;
+        } else if (ch === '"' && cell === '') quoted = true;
+        else if (ch === '\t') { row.push(cell); cell = ''; }
+        else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+        else cell += ch;
+      }
+      row.push(cell);
+      rows.push(row);
+      return rows;
+    }
+
+    // (r0, c0) を起点に貼り付ける。行が足りなければ増やし、はみ出した列と送信日時列は無視する
+    function pasteTable(r0, c0, grid) {
+      const { columns, rows } = state.set;
+      if (r0 + grid.length > MAX_ROWS) {
+        alert(`送信先は1セット${MAX_ROWS}件までです。貼り付ける範囲を減らしてください。`);
+        return;
+      }
+      grid.forEach((line, i) => {
+        while (rows.length <= r0 + i) rows.push(blankRow());
+        line.forEach((value, j) => {
+          const c = c0 + j;
+          if (c >= columns.length || columns[c] === '送信日時') return;
+          rows[r0 + i][c] = columns[c] === '送信' ? /^(true|1|yes|✓|☑|○)$/i.test(value.trim())
+            : columns[c] === '添付' ? value.split(/[\s,]+/).filter(Boolean).join('\n')
+            : value.trim();
+        });
+      });
+      listChanged();
+    }
+
+    function listChanged() {
+      markChanged();
+      renderList();
+      renderPreview();
+    }
+
+    $('btn-add-row').onclick = () => {
+      if (state.set.rows.length >= MAX_ROWS) { alert(`送信先は1セット${MAX_ROWS}件までです。`); return; }
+      state.set.rows.push(blankRow());
+      listChanged();
+      const r = state.set.rows.length - 1;
+      const input = $('list').querySelector(`input[type="text"][data-r="${r}"]`);
+      if (input) input.focus();
+    };
+
+    // 差し込み列の名前を検証する。問題があればエラー文を返す（サーバー側と同じ規則）
+    function columnNameError(name, exceptIndex) {
+      if (!name) return '列名を入力してください。';
+      if (name.length > 50) return '列名は50文字以内にしてください。';
+      if (/[{}\n]/.test(name)) return '列名に { } は使えません。';
+      if (state.set.columns.some((c, i) => c === name && i !== exceptIndex)) return `「${name}」はすでにあります。`;
+      return null;
+    }
+
+    function columnsChanged() {
+      renderInserts();
+      listChanged();
+    }
+
+    const addColumn = () => askName('差し込み列を追加', '', async name => {
+      name = name.trim();
+      const error = columnNameError(name, -1);
+      if (error) return { ok: false, error };
+      state.set.columns.push(name);
+      state.set.rows.forEach(r => r.push(''));
+      columnsChanged();
+      return { ok: true };
+    });
+
+    // 列名を変えたら、件名・本文の {旧名} も {新名} に置き換える
+    function renameColumn(i) {
+      const old = state.set.columns[i];
+      askName('列名を変更', old, async name => {
+        name = name.trim();
+        if (name === old) return { ok: true };
+        const error = columnNameError(name, i);
+        if (error) return { ok: false, error };
+        state.set.columns[i] = name;
+        ['subject', 'body'].forEach(k => $(`f-${k}`).value = $(`f-${k}`).value.split(`{${old}}`).join(`{${name}}`));
+        columnsChanged();
+        return { ok: true };
+      });
+    }
+
+    function deleteColumn(i) {
+      const name = state.set.columns[i];
+      if (!confirm(`列「${name}」を削除しますか？ 入力済みの値も消えます。`)) return;
+      state.set.columns.splice(i, 1);
+      state.set.rows.forEach(r => r.splice(i, 1));
+      columnsChanged();
+    }
+
+    // --- 添付ファイル ---
+
+    // サーバー側と同じ規則で、URLからファイルIDを取り出す
+    function extractFileId(url) {
+      url = String(url || '').trim();
+      const m = url.match(/\/d\/([a-zA-Z0-9_-]{10,})/) || url.match(/[?&]id=([a-zA-Z0-9_-]{10,})/);
+      if (m) return m[1];
+      return /^[a-zA-Z0-9_-]{25,}$/.test(url) ? url : null;
+    }
+
+    function splitAttachments(value) {
+      return String(value || '').split('\n').map(s => s.trim()).filter(Boolean);
+    }
+
+    function formatSize(bytes) {
+      if (bytes === undefined) return '';
+      if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+      return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+    }
+
+    // ダイアログで編集中の添付。適用するまで行には反映しない
+    const attach = { row: null, items: [], searched: false };
+
+    function openAttachDialog(r) {
+      attach.row = r;
+      const col = state.set.columns.indexOf('添付');
+      const urls = splitAttachments(state.set.rows[r][col]);
+      attach.items = urls.map(url => ({ url, id: extractFileId(url), loading: true }));
+      $('attach-title').textContent = `添付ファイル（${r + 1}行目）`;
+      $('url-status').textContent = '';
+      $('url-input').value = '';
+      renderAttachList();
+      selectAttachTab('drive');
+      $('attach-dialog').showModal();
+
+      if (urls.length) {
+        call('getAttachmentInfo', urls).then(res => {
+          if (attach.row !== r) return;
+          attach.items = attach.items.map(item => {
+            if (!item.loading) return item;
+            // サーバーは正規化したURLを返すので、IDで照合する（開けなかったものは元のURLで返る）
+            const info = res.ok ? res.data.find(d => d.id ? d.id === item.id : d.url === item.url) : null;
+            return info ? Object.assign({ id: item.id }, info) : { url: item.url, id: item.id, error: res.ok ? '情報を取得できません' : res.error };
+          });
+          renderAttachList();
+        });
+      }
+    }
+
+    function renderAttachList() {
+      $('attach-list').innerHTML = attach.items.length ? attach.items.map((item, i) => {
+        const name = item.loading ? '読み込み中…' : item.name || item.url;
+        const link = item.name ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(name)}</a>` : escapeHtml(name);
+        const warn = item.error ? item.error : item.allowed === false ? 'PDF 以外は送信できません' : '';
+        return `<li><span class="name">${link}${warn ? `<br><span class="warn">${escapeHtml(warn)}</span>` : ''}</span>`
+          + `<span class="size">${formatSize(item.size)}</span>`
+          + `<button type="button" data-remove="${i}" title="外す">×</button></li>`;
+      }).join('') : '<li class="empty">添付ファイルはありません。下から追加してください。</li>';
+
+      const total = attach.items.reduce((sum, item) => sum + (item.size || 0), 0);
+      const over = total > MAX_ATTACHMENT_BYTES;
+      $('attach-total').classList.toggle('over', over);
+      $('attach-total').textContent = attach.items.length
+        ? `${attach.items.length}件・合計 ${formatSize(total)}` + (over ? '（1通あたり25MBを超えています）' : '')
+        : '';
+      renderDriveResults();
+    }
+
+    // 追加する。同じファイルがすでにあれば追加しない
+    function addAttachment(info) {
+      if (attach.items.some(item => item.id && item.id === info.id)) return false;
+      attach.items.push(info);
+      renderAttachList();
+      return true;
+    }
+
+    $('attach-list').onclick = e => {
+      const btn = e.target.closest('[data-remove]');
+      if (!btn) return;
+      attach.items.splice(Number(btn.dataset.remove), 1);
+      renderAttachList();
+    };
+
+    $('attach-apply').onclick = () => {
+      const col = state.set.columns.indexOf('添付');
+      state.set.rows[attach.row][col] = attach.items.map(item => item.url).join('\n');
+      attach.row = null;
+      $('attach-dialog').close();
+      listChanged();
+    };
+    $('attach-cancel').onclick = () => { attach.row = null; $('attach-dialog').close(); };
+    $('attach-dialog').addEventListener('cancel', () => { attach.row = null; });
+
+    function selectAttachTab(tab) {
+      document.querySelectorAll('.attach-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+      document.querySelectorAll('.attach-panel').forEach(p => p.hidden = p.dataset.panel !== tab);
+      if (tab === 'drive' && !attach.searched) searchDrive();
+    }
+    document.querySelector('.attach-tabs').onclick = e => {
+      const btn = e.target.closest('[data-tab]');
+      if (btn) selectAttachTab(btn.dataset.tab);
+    };
+
+    // Drive から選ぶ
+    let driveResults = null; // 検索中は null
+    async function searchDrive() {
+      attach.searched = true;
+      driveResults = null;
+      $('drive-results').innerHTML = '<li class="empty">検索中…</li>';
+      const res = await call('searchAttachableFiles', $('drive-q').value);
+      if (!res.ok) { $('drive-results').innerHTML = `<li class="empty">${escapeHtml(res.error)}</li>`; return; }
+      driveResults = res.data;
+      renderDriveResults();
+    }
+
+    function renderDriveResults() {
+      if (!attach.searched || !driveResults) return;
+      $('drive-results').innerHTML = driveResults.length ? driveResults.map((f, i) => {
+        const added = attach.items.some(item => item.id === f.id);
+        return `<li><span class="name">${escapeHtml(f.name)}</span>`
+          + `<span class="meta">${escapeHtml(f.updated)}・${formatSize(f.size)}</span>`
+          + `<button type="button" data-pick="${i}" ${added ? 'disabled' : ''}>${added ? '追加済み' : '追加'}</button></li>`;
+      }).join('') : '<li class="empty">見つかりませんでした。</li>';
+    }
+
+    $('drive-form').onsubmit = e => { e.preventDefault(); searchDrive(); };
+    $('drive-results').onclick = e => {
+      const btn = e.target.closest('[data-pick]');
+      if (btn) addAttachment(driveResults[Number(btn.dataset.pick)]);
+    };
+
+    // URL で追加
+    $('url-form').onsubmit = async e => {
+      e.preventDefault();
+      const url = $('url-input').value.trim();
+      const status = $('url-status');
+      status.classList.add('error');
+      if (!extractFileId(url)) { status.textContent = 'Drive のファイルの URL を入力してください。'; return; }
+      status.classList.remove('error');
+      status.textContent = '確認中…';
+      const res = await call('getAttachmentInfo', [url]);
+      const info = res.ok ? res.data[0] : null;
+      if (!info || info.error) {
+        status.classList.add('error');
+        status.textContent = info ? info.error : res.error;
+        return;
+      }
+      status.textContent = addAttachment(info) ? `「${info.name}」を追加しました。` : 'すでに追加されています。';
+      $('url-input').value = '';
+    };
+
+    // --- セットの操作 ---
+
+    // 名前を入力するダイアログ。OKで action(name) を実行し、{ ok: false, error } ならダイアログ内に表示する
+    function askName(title, initial, action) {
+      const dialog = $('name-dialog');
+      $('name-dialog-title').textContent = title;
+      $('name-input').value = initial;
+      $('name-error').textContent = '';
+      $('name-form').onsubmit = async e => {
+        e.preventDefault();
+        $('name-ok').disabled = true;
+        const res = await action($('name-input').value);
+        $('name-ok').disabled = false;
+        if (!res.ok) { $('name-error').textContent = res.error; return; }
+        dialog.close();
+      };
+      dialog.showModal();
+      $('name-input').select();
+    }
+
+    // セットを操作するサーバー関数を呼び、成功したらセット一覧を更新して onDone(新しいセット名) を呼ぶ
+    function setOperation(fn, onDone) {
+      return async name => {
+        const res = await call(...fn(name));
+        if (res.ok) {
+          state.sets = res.data.sets;
+          onDone(res.data.current);
+        }
+        return res;
+      };
+    }
+
+    $('name-cancel').onclick = () => $('name-dialog').close();
+
+    // 未保存の変更を破棄しないなら、選択を元に戻す
+    $('set-select').onchange = e => {
+      if (confirmDiscard()) selectSet(e.target.value);
+      else e.target.value = state.current;
+    };
+    $('btn-create').onclick = () => {
+      if (!confirmDiscard()) return;
+      askName('新しいセット', `セット${state.sets.length + 1}`,
+        setOperation(name => ['createSet', name], selectSet));
+    };
+    // 名前の変更では中身を読み直さない（未保存の編集を残すため）
+    $('btn-rename').onclick = () =>
+      askName('名前を変更', state.current, setOperation(name => ['renameSet', state.current, name], name => {
+        state.current = name;
+        remember.set(name);
+        renderSetSelect();
+      }));
+    // 複製はシート上の保存済みの内容をコピーする
+    $('btn-duplicate').onclick = () => {
+      if (!confirmDiscard()) return;
+      askName('セットを複製', `${state.current}のコピー`,
+        setOperation(name => ['duplicateSet', state.current, name], selectSet));
+    };
+
+    // 初期表示
+    call('getInitialData').then(res => {
+      $('loading').hidden = true;
+      if (!res.ok) { showError(res.error); return; }
+      renderMeta(res.data);
+      state.user = res.data.user;
+      state.senders = res.data.senders;
+      state.sets = res.data.sets;
+      $('app').hidden = false;
+      selectSet(remember.get());
+    });
+  </script>
+</body>
+</html>

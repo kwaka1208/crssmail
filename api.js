@@ -1,0 +1,142 @@
+// 画面から google.script.run で呼ばれる公開関数
+// 戻り値は { ok: true, data } / { ok: false, error } に統一する
+
+// 初期表示に必要なデータをまとめて返す
+function getInitialData() {
+  return respond_(() => {
+    const ss = getStore_();
+    return {
+      user: Session.getActiveUser().getEmail(),
+      storeUrl: ss.getUrl(),
+      shortUrl: PropertiesService.getScriptProperties().getProperty('SHORT_URL') || '',
+      sets: listSetNames_(ss),
+      senders: listSenders_(),
+    };
+  });
+}
+
+// セットの中身（送信元・件名・本文・送信先リスト）を返す
+function getSet(name) {
+  return respond_(() => {
+    const sheet = getSetSheet_(getStore_(), name);
+    return Object.assign(readSet_(sheet), { revision: getSetRevision_(sheet) });
+  });
+}
+
+// セット（送信元・件名・本文と送信先リスト）を保存する
+function saveSet(name, payload) {
+  return respond_(() => withStoreLock_(ss => {
+    const sheet = getSetSheet_(ss, name);
+    assertSetRevision_(sheet, payload && payload.revision);
+    const settings = validateSettings_(payload && payload.settings);
+    const list = validateList_(payload && payload.columns, payload && payload.rows);
+    writeSetSettings_(sheet, settings);
+    writeSetList_(sheet, list.columns, list.rows);
+    return { revision: bumpSetRevision_(sheet) };
+  }));
+}
+
+// 新しいセットを作る
+function createSet(name) {
+  return respond_(() => withStoreLock_(ss => {
+    name = validateSetName_(ss, name);
+    initSetSheet_(ss.insertSheet(name, ss.getSheets().length));
+    return { sets: listSetNames_(ss), current: name };
+  }));
+}
+
+// セットを複製する
+function duplicateSet(sourceName, name) {
+  return respond_(() => withStoreLock_(ss => {
+    const source = getSetSheet_(ss, sourceName);
+    name = validateSetName_(ss, name);
+    const copy = source.copyTo(ss).setName(name);
+    ss.setActiveSheet(copy);
+    ss.moveActiveSheet(source.getIndex() + 1);
+    return { sets: listSetNames_(ss), current: name };
+  }));
+}
+
+// セットの名前を変える
+function renameSet(oldName, name) {
+  return respond_(() => withStoreLock_(ss => {
+    const sheet = getSetSheet_(ss, oldName);
+    name = validateSetName_(ss, name);
+    sheet.setName(name);
+    return { sets: listSetNames_(ss), current: name };
+  }));
+}
+
+// 添付ファイルの情報（名前・サイズ・形式）を返す
+function getAttachmentInfo(urls) {
+  return respond_(() => {
+    if (!Array.isArray(urls) || urls.length > 50) throw new UserError('添付ファイルの指定が正しくありません。');
+    return lookupAttachments_(urls);
+  });
+}
+
+// Drive から添付できるファイルを探す
+function searchAttachableFiles(keyword) {
+  return respond_(() => searchAttachableFiles_(keyword));
+}
+
+// 送信前のチェック。送信対象・宛先数・残り送信数・問題の一覧と、版番号を返す
+function prepareSend(name) {
+  return respond_(() => {
+    const sheet = getSetSheet_(getStore_(), name);
+    return Object.assign(prepareSend_(sheet), { revision: getSetRevision_(sheet) });
+  });
+}
+
+// 送信先リストの position 番目（0始まり）の内容を、自分宛てに1通送る
+function sendTest(name, position, to) {
+  return respond_(() => sendTest_(getSetSheet_(getStore_(), name), position, to));
+}
+
+// targets（prepareSend が返した { rowNumber, to } の一部、最大10件）を送る
+// 送信中はロックを持ち、終わったら版番号を上げる（古い画面から送信済みの記録を上書きさせない）
+// progress（{ token, seq }）を渡すと、送信中の進み具合を getSendProgress で読める
+function sendBatch(name, revision, targets, progress) {
+  return respond_(() => withStoreLock_(ss => {
+    const sheet = getSetSheet_(ss, name);
+    assertSetRevision_(sheet, revision);
+    if (!Array.isArray(targets) || !targets.length || targets.length > SEND.batchSize) {
+      throw new UserError('送信先の指定が正しくありません。');
+    }
+    const results = sendRows_(sheet, targets, progress);
+    return { results: results, revision: bumpSetRevision_(sheet) };
+  }));
+}
+
+// sendBatch の送信中の進み具合 { seq, processed, sent, failed }（ロックは取らない）
+function getSendProgress(token) {
+  return respond_(() => readSendProgress_(token));
+}
+
+// 送信中の sendBatch に中断を頼む（ロックは取らない）。送っている1通が終わったら止まる
+function requestSendStop(token) {
+  return respond_(() => writeSendStop_(token));
+}
+
+// 処理を実行し、結果を画面向けの形式に包む
+function respond_(fn) {
+  try {
+    return { ok: true, data: fn() };
+  } catch (e) {
+    console.error(e.stack || e);
+    return { ok: false, error: e instanceof UserError ? e.message : '処理中にエラーが発生しました。時間をおいて再度お試しください。' };
+  }
+}
+
+// 保存先をロックして処理する（getStore_ も作成時にロックするので、先に取得しておく）
+function withStoreLock_(fn) {
+  const ss = getStore_();
+  const lock = LockService.getUserLock();
+  // 送信は1回分（最大10件）が終わるまでロックを持つので、それより長く待つ
+  if (!lock.tryLock(90 * 1000)) throw new UserError('ほかの処理（送信など）が実行中です。しばらく待ってから、もう一度操作してください。');
+  try {
+    return fn(ss);
+  } finally {
+    lock.releaseLock();
+  }
+}

@@ -1,0 +1,5 @@
+.DS_Store
+
+# clasp のプロジェクトファイル（targets.mk から Makefile が生成する）
+.clasp.d/
+.clasp.json

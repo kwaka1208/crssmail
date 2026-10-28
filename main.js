@@ -1,0 +1,15 @@
+// Webアプリのエントリポイント
+// ?tool=<id> でツールの画面を、指定がない（または不明な）ときはツール一覧を返す
+function doGet(e) {
+  const tool = TOOLS.find(t => t.id === (e && e.parameter.tool));
+  const template = HtmlService.createTemplateFromFile(tool ? tool.template : 'index');
+  // 画面は iframe の中で動くので、画面間のリンクにはデプロイの URL を使う
+  template.baseUrl = ScriptApp.getService().getUrl();
+  template.tool = tool || null;
+  template.tools = TOOLS;
+  template.user = Session.getActiveUser().getEmail();
+  template.shortUrl = PropertiesService.getScriptProperties().getProperty('SHORT_URL') || '';
+  return template.evaluate()
+    .setTitle(tool ? `${tool.name} - ${APP.name}` : APP.name)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
