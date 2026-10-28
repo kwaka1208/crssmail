@@ -12,7 +12,7 @@ COMMAND   := clasp
 CLASP_DIR := .clasp.d
 
 ifeq ($(wildcard targets.mk),)
-$(error targets.mk がありません。展開先のスクリプトIDを書いた targets.mk を用意してください)
+$(error targets.mk がありません。targets.mk.example をコピーして、展開先のスクリプトIDを書いた targets.mk を用意してください)
 endif
 
 include targets.mk

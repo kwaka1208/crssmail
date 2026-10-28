@@ -1,0 +1,24 @@
+# 展開先（GASプロジェクト）の一覧
+#
+# このファイルを targets.mk にコピーして、IDを書き換えて使う。
+#   cp targets.mk.example targets.mk
+#
+# 展開先を増やすときは、TARGETS に名前を足し、3つの変数を定義する。
+# Makefile 側は触らなくてよい。
+#
+#   NAME_<名前>      … 画面に出す表示名（どこへ出しているかの取り違え防止）
+#   SCRIPT_ID_<名前> … GASプロジェクトのスクリプトID
+#   DEPLOY_ID_<名前> … ウェブアプリのデプロイID（URLが変わらないよう使い回す）
+
+TARGETS := main
+
+NAME_main      := 本番
+SCRIPT_ID_main := ここにスクリプトIDを書く
+DEPLOY_ID_main := ここにデプロイIDを書く
+
+# 2つ目以降はこの形で足す
+#
+# TARGETS += dev
+# NAME_dev      := 検証
+# SCRIPT_ID_dev := ...
+# DEPLOY_ID_dev := ...

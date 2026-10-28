@@ -104,6 +104,12 @@ Gmail から送れる数には Google が決めた1日の上限があり、CC �
 
 push やデプロイの先（GAS のプロジェクト）は `targets.mk` に書きます。`.clasp.json` は使わず、`make` を実行すると `.clasp.d/` に自動で作られます。
 
+`targets.mk` は Git で管理していません。見本の `targets.mk.example` をコピーしてから、ID を書き換えてください。
+
+```sh
+cp targets.mk.example targets.mk
+```
+
 ```make
 TARGETS := main
 

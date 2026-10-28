@@ -3,3 +3,6 @@
 # clasp のプロジェクトファイル（targets.mk から Makefile が生成する）
 .clasp.d/
 .clasp.json
+
+# 展開先のスクリプトID・デプロイID（環境ごとに用意する）
+targets.mk
