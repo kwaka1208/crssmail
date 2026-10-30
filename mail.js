@@ -13,6 +13,7 @@ function prepareSend_(sheet) {
     problems.push({ level: 'error', message: `送信元アドレス ${set.fromAddress} は、このアカウントから送信できません。` });
   }
   if (!set.subject.trim()) problems.push({ level: 'error', message: '件名が空です。' });
+  commonAddressProblems_(set).forEach(p => problems.push({ level: 'error', message: p }));
 
   set.rows.forEach((r, i) => {
     const row = toRowObject_(set, r);
@@ -68,6 +69,8 @@ function sendRows_(sheet, targets, progress) {
   if (set.fromAddress && !listSenders_().includes(set.fromAddress)) {
     throw new UserError(`送信元アドレス ${set.fromAddress} は、このアカウントから送信できません。`);
   }
+  const commonProblems = commonAddressProblems_(set);
+  if (commonProblems.length) throw new UserError(commonProblems.join('\n'));
   const checkAttachment = attachmentChecker_();
   const started = Date.now();
   const sent = [];
@@ -93,7 +96,7 @@ function sendRows_(sheet, targets, progress) {
     const mail = composeMail_(set, row, checkAttachment);
     if (mail.problems.length) return result(mail.problems.join(' / '));
     try {
-      GmailApp.sendEmail(row['宛先'], mail.subject, mail.body, mailOptions_(set, mail, user, row));
+      GmailApp.sendEmail(row['宛先'], mail.subject, mail.body, mailOptions_(set, mail, user, mail));
     } catch (e) {
       console.error(`送信に失敗しました（${rowLabel_(rowNumber)}）: ${e.stack || e}`);
       if (/too many times|quota|上限/i.test(String(e))) {
@@ -178,22 +181,47 @@ function composeMail_(set, row, checkAttachment) {
     problems.push(`添付の合計が${Math.round(SET_LAYOUT.maxAttachmentBytes / 1024 / 1024)}MBを超えています。`);
   }
 
+  const recipients = mergeRecipients_(set, row);
   return {
     subject: subject,
     body: body,
     fileIds: files.filter(f => f.id).map(f => f.id),
-    recipients: ['宛先', 'CC', 'BCC'].reduce((n, c) => n + splitAddresses_(row[c]).length, 0),
+    cc: recipients.cc,
+    bcc: recipients.bcc,
+    recipients: recipients.count,
     problems: problems,
   };
 }
 
+// 行のCC・BCCに共通CC・BCCを合わせる。同じアドレスは宛先・CC・BCCを通して1回だけにする（先に出たほうを残す）
+function mergeRecipients_(set, row) {
+  const seen = new Set();
+  const unique = list => list.filter(a => {
+    const key = addressKey_(a);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const to = unique(splitAddresses_(row['宛先']));
+  const cc = unique(splitAddresses_(row['CC']).concat(splitAddresses_(set.commonCc)));
+  const bcc = unique(splitAddresses_(row['BCC']).concat(splitAddresses_(set.commonBcc)));
+  return { cc: cc.join(', '), bcc: bcc.join(', '), count: to.length + cc.length + bcc.length };
+}
+
+// 重複を見分けるためのアドレス（「名前 <address>」なら address。大文字・小文字は区別しない）
+function addressKey_(address) {
+  const m = address.match(/<([^<>]+)>$/);
+  return (m ? m[1] : address).trim().toLowerCase();
+}
+
 // GmailApp.sendEmail のオプション。送信元が自分のアドレスなら from は付けない
-function mailOptions_(set, mail, user, row) {
+// recipients の cc・bcc は composeMail_ が共通CC・BCCと合わせたもの
+function mailOptions_(set, mail, user, recipients) {
   const options = {};
   if (set.fromName) options.name = set.fromName;
   if (set.fromAddress && set.fromAddress !== user) options.from = set.fromAddress;
-  if (row['CC']) options.cc = row['CC'];
-  if (row['BCC']) options.bcc = row['BCC'];
+  if (recipients.cc) options.cc = recipients.cc;
+  if (recipients.bcc) options.bcc = recipients.bcc;
   if (mail.fileIds.length) options.attachments = mail.fileIds.map(id => DriveApp.getFileById(id).getBlob());
   return options;
 }

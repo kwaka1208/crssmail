@@ -121,6 +121,10 @@ function validateSettings_(settings) {
   SET_LAYOUT.fields.forEach(f => s[f.key] = String((settings || {})[f.key] || ''));
   s.fromName = s.fromName.trim();
   s.fromAddress = s.fromAddress.trim();
+  s.commonCc = s.commonCc.trim();
+  s.commonBcc = s.commonBcc.trim();
+  const commonProblems = commonAddressProblems_(s);
+  if (commonProblems.length) throw new UserError(commonProblems.join('\n'));
   if (s.fromName.length > 100) throw new UserError('送信者名は100文字以内にしてください。');
   if (s.subject.length > 250) throw new UserError('件名は250文字以内にしてください。');
   if (s.body.length > 50000) throw new UserError('本文は50,000文字以内にしてください。');
@@ -186,6 +190,12 @@ function isValidAddressList_(value) {
     const m = a.trim().match(/<([^<>]+)>$/);
     return /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(m ? m[1] : a.trim());
   });
+}
+
+// 共通CC・BCCの形式の問題を返す（シートを直接編集された場合にも使う）
+function commonAddressProblems_(set) {
+  return SET_LAYOUT.fields.filter(f => ['commonCc', 'commonBcc'].includes(f.key) && !isValidAddressList_(set[f.key]))
+    .map(f => `${f.label}「${set[f.key]}」はメールアドレスの形式ではありません。`);
 }
 
 // 送信元として使えるアドレス（自分のアドレス＋Gmailの「他のアドレスから送信」）
@@ -295,6 +305,30 @@ function createStore_(folder, tool) {
   sheet.setName('セット1');
   initSetSheet_(sheet);
   return ss;
+}
+
+// 旧形式（共通CC・BCCの行がなく、見出しが legacyHeaderRow にある）のセットを返す
+// 旧形式では legacyHeaderRow の A列に見出しが入っている。今の形式ではそこは欄のラベルになる
+function findLegacySets_(ss) {
+  const row = SET_LAYOUT.legacyHeaderRow;
+  const field = SET_LAYOUT.fields.find(f => f.row === row);
+  return listSetNames_(ss).map(name => ss.getSheetByName(name)).filter(sheet => {
+    const label = toText_(sheet.getRange(row, 1).getValue()).trim();
+    return label !== '' && label !== field.label;
+  });
+}
+
+// 旧形式のセットを今の形式に移す。送信先リストの上に行を挿入し、増えた欄のラベルを書く
+// 行番号が変わるので版番号を上げ、移す前に開いた画面からの保存・送信を止める
+function migrateSetLayout_(sheet) {
+  const first = SET_LAYOUT.legacyHeaderRow - 1; // 旧形式で欄と見出しの間にあった空行
+  const count = SET_LAYOUT.headerRow - SET_LAYOUT.legacyHeaderRow;
+  sheet.insertRowsBefore(first, count);
+  const added = SET_LAYOUT.fields.filter(f => f.row >= first && f.row < first + count);
+  sheet.getRange(first, 1, added.length, 1).setValues(added.map(f => [f.label])).setFontWeight('bold');
+  sheet.getRange(first, 2, added.length, 1).setWrap(true).setVerticalAlignment('top');
+  bumpSetRevision_(sheet);
+  console.log(`セット「${sheet.getName()}」を新しい形式に移しました`);
 }
 
 // シートをセットの初期状態にする

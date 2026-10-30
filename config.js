@@ -31,7 +31,7 @@ const TOOLS = [
   {
     id: 'mail',
     name: '一斉メール送信',
-    version: '1.0',
+    version: '1.1',
     description: '宛先ごとに会社名や氏名を差し込んで、Gmail から一斉にメールを送ります。',
     template: 'tool_mail',
     spreadsheetName: '一斉メール送信',
@@ -40,14 +40,18 @@ const TOOLS = [
 
 // 1タブ＝1セットのレイアウト定義
 const SET_LAYOUT = {
-  // 送信元・件名・本文（A列にラベル、B列に値）
+  // 送信元・件名・本文・共通CC/BCC（A列にラベル、B列に値。行は連続させる）
+  // 共通CC・BCCは、すべてのメールに各行のCC・BCCと合わせて付ける
   fields: [
     { key: 'fromName',    label: '送信者名',       row: 1 },
     { key: 'fromAddress', label: '送信元アドレス', row: 2 },
     { key: 'subject',     label: '件名',           row: 3 },
     { key: 'body',        label: '本文',           row: 4 },
+    { key: 'commonCc',    label: '共通CC',         row: 5 },
+    { key: 'commonBcc',   label: '共通BCC',        row: 6 },
   ],
-  headerRow: 6, // 送信先リストの見出し行
+  headerRow: 8, // 送信先リストの見出し行
+  legacyHeaderRow: 6, // 旧形式（共通CC・BCCがない）の見出し行。開いたときに headerRow へ移す
   // 送信先リストの固定列（この右側の列は差し込み項目として自由に追加できる）
   // 添付は Drive の URL を改行区切りで1セルに入れる
   fixedColumns: ['送信', '宛先', 'CC', 'BCC', '添付', '送信日時'],
@@ -68,8 +72,10 @@ const SEND = {
 const SET_TEMPLATE = {
   fromName: '',
   fromAddress: '',
+  commonCc: '',
+  commonBcc: '',
   subject: '{会社名} {氏名} 様へのご案内',
-  body: '{会社名}\n{氏名} 様\n\nいつもお世話になっております。\n{挨拶文}\n\n（本文）\n',
+  body: '{会社名}\n{氏名} 様\n\nいつもお世話になっております。\n{挨拶文}\n\n',
   insertColumns: ['会社名', '氏名', '挨拶文'],
 };
 

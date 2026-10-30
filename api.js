@@ -2,9 +2,11 @@
 // 戻り値は { ok: true, data } / { ok: false, error } に統一する
 
 // 初期表示に必要なデータをまとめて返す
+// 旧形式のセットがあれば、ここで今の形式に移す（移すときだけロックを取る）
 function getInitialData() {
   return respond_(() => {
     const ss = getStore_();
+    if (findLegacySets_(ss).length) withStoreLock_(locked => findLegacySets_(locked).forEach(migrateSetLayout_));
     return {
       user: Session.getActiveUser().getEmail(),
       storeUrl: ss.getUrl(),

@@ -71,6 +71,7 @@
       border-radius: var(--radius); background: var(--surface); color: var(--text);
     }
     #settings-form .field:last-child { margin-bottom: 0; }
+    .field input.invalid { border-color: var(--danger); background: #fdecea; }
     .field textarea { min-height: max(160px, 25vh); resize: vertical; line-height: 1.7; }
     .inserts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; align-items: center; }
     .inserts .label { font-size: 13px; color: var(--muted); }
@@ -213,6 +214,14 @@
               <select id="f-fromAddress" name="fromAddress"></select>
             </div>
             <div class="field">
+              <label for="f-commonCc">共通CC</label>
+              <input type="text" id="f-commonCc" name="commonCc" placeholder="すべてのメールに付けるCC（カンマ区切り）">
+            </div>
+            <div class="field">
+              <label for="f-commonBcc">共通BCC</label>
+              <input type="text" id="f-commonBcc" name="commonBcc" placeholder="すべてのメールに付けるBCC（カンマ区切り）">
+            </div>
+            <div class="field">
               <label for="f-subject">件名</label>
               <input type="text" id="f-subject" name="subject" maxlength="250">
             </div>
@@ -243,6 +252,7 @@
         <h3 class="list-title">送信先リスト</h3>
         <div class="list-toolbar">
           <span class="count" id="list-count"></span>
+          <button type="button" id="btn-clear-attachments" title="全行の添付を外します（Drive のファイルは削除しません）">添付をすべて外す</button>
         </div>
         <p class="hint">Excel やスプレッドシートからコピーした範囲は、起点のセルを選んで貼り付けられます。宛先・CC・BCC に複数のアドレスを入れるときはカンマで区切ります。</p>
         <div class="list-wrap">
@@ -345,7 +355,8 @@
     const HEADER_ROW = <?!= SET_LAYOUT.headerRow ?>;
     const BATCH_SIZE = <?!= SEND.batchSize ?>; // 1回の呼び出しで送る件数
     const MAIL_COLUMNS = ['宛先', 'CC', 'BCC'];
-    const FIELDS = ['fromName', 'fromAddress', 'subject', 'body'];
+    const FIELDS = ['fromName', 'fromAddress', 'commonCc', 'commonBcc', 'subject', 'body'];
+    const COMMON_ADDRESS_FIELDS = ['commonCc', 'commonBcc'];
 
     const state = {
       sets: [], current: null, user: '', senders: [],
@@ -497,6 +508,12 @@
       $('f-fromAddress').innerHTML = options.map(o =>
         `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
       FIELDS.forEach(k => $(`f-${k}`).value = set[k]);
+      validateCommonAddresses();
+    }
+
+    // 共通CC・BCCの形式が正しくなければ赤くする
+    function validateCommonAddresses() {
+      COMMON_ADDRESS_FIELDS.forEach(k => $(`f-${k}`).classList.toggle('invalid', !isValidAddressList($(`f-${k}`).value.trim())));
     }
 
     function insertColumns() {
@@ -516,7 +533,7 @@
     }
 
     $('settings-form').onsubmit = e => { e.preventDefault(); save(); };
-    $('settings-form').oninput = () => { markChanged(); renderPreview(); };
+    $('settings-form').oninput = () => { markChanged(); validateCommonAddresses(); renderPreview(); };
     $('f-subject').onfocus = $('f-body').onfocus = e => state.lastFocused = e.target;
 
     // 差し込みボタン：最後にカーソルがあった欄（既定は本文）のカーソル位置に挿入する
@@ -564,6 +581,19 @@
       }).join('\n');
     }
 
+    // 行のCC・BCCに共通CC・BCCを合わせる。同じアドレスは宛先・CC・BCCを通して1回だけにする（サーバー側と同じ規則）
+    function mergeRecipients(form, row) {
+      const split = value => String(value || '').split(',').map(a => a.trim()).filter(Boolean);
+      const key = a => { const m = a.match(/<([^<>]+)>$/); return (m ? m[1] : a).trim().toLowerCase(); };
+      const seen = new Set();
+      const unique = list => list.filter(a => !seen.has(key(a)) && seen.add(key(a)));
+      unique(split(row && row['宛先']));
+      return {
+        cc: unique(split(row && row['CC']).concat(split(form.commonCc))).join(', '),
+        bcc: unique(split(row && row['BCC']).concat(split(form.commonBcc))).join(', '),
+      };
+    }
+
     function renderPreview() {
       const set = state.set;
       if (!set) return;
@@ -581,9 +611,12 @@
       $('preview-next').disabled = state.previewIndex >= rows.length - 1;
 
       const from = form.fromAddress || state.user;
+      const recipients = mergeRecipients(form, row);
       $('preview-meta').innerHTML = `
         <dt>送信元</dt><dd>${escapeHtml(form.fromName ? `${form.fromName} <${from}>` : from)}</dd>
         <dt>宛先</dt><dd>${escapeHtml(row ? row['宛先'] : '')}</dd>
+        ${recipients.cc ? `<dt>CC</dt><dd>${escapeHtml(recipients.cc)}</dd>` : ''}
+        ${recipients.bcc ? `<dt>BCC</dt><dd>${escapeHtml(recipients.bcc)}</dd>` : ''}
         <dt>件名</dt><dd class="subject">${renderTemplate(form.subject, row, missing)}</dd>`;
       $('preview-body').innerHTML = renderTemplate(dropEmptyInsertLines(form.body, row), row, missing);
 
@@ -607,10 +640,12 @@
       if (!rows.length) { status.textContent = '送信先がないため、テスト送信できません。'; return; }
       $('btn-test').disabled = true;
       try {
-        if (!await save() || state.dirty) { status.textContent = '保存できなかったため、送信しませんでした。'; return; }
+        // 保存を待つ間にプレビューを切り替えても変わらないよう、送る行は押した時点で決めておく
         const name = state.current;
         const position = Math.min(state.previewIndex, rows.length - 1);
         const to = String(rows[position][set.columns.indexOf('宛先')]).trim();
+        if (!await save()) { status.textContent = '保存できなかったため、送信しませんでした。'; return; }
+        if (state.dirty) { status.textContent = '保存中に変更されたため、送信しませんでした。もう一度お試しください。'; return; }
         status.textContent = 'テスト送信中…';
         const res = await call('sendTest', name, position, to);
         if (name !== state.current) return;
@@ -831,7 +866,7 @@
       updateListStatus();
     }
 
-    // 件数表示と「すべて選択」のチェック状態を更新する
+    // 件数表示、「添付をすべて外す」の使える状態、「すべて選択」のチェック状態を更新する
     function updateListStatus() {
       const { columns, rows } = state.set;
       const check = columns.indexOf('送信');
@@ -839,6 +874,7 @@
       const filled = rows.filter(r => !isBlankRow(r));
       const targets = filled.filter(r => r[check] && r[to]);
       $('list-count').textContent = `${filled.length} 件（送信対象 ${targets.length} 件）`;
+      $('btn-clear-attachments').disabled = !attachedRows().length;
       const all = $('check-all');
       all.checked = filled.length > 0 && filled.every(r => r[check]);
       all.indeterminate = !all.checked && filled.some(r => r[check]);
@@ -1046,6 +1082,22 @@
       if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))}KB`;
       return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
     }
+
+    // 添付がある行
+    function attachedRows() {
+      const col = state.set.columns.indexOf('添付');
+      return state.set.rows.filter(r => splitAttachments(r[col]).length);
+    }
+
+    // 全行の添付を外す。Drive のファイルはそのまま残る。保存するまでシートには反映しない
+    $('btn-clear-attachments').onclick = () => {
+      const rows = attachedRows();
+      if (!rows.length) return;
+      if (!confirm(`${rows.length} 行の添付をすべて外しますか？\nDrive のファイルは削除されません。保存するまでシートには反映されません。`)) return;
+      const col = state.set.columns.indexOf('添付');
+      rows.forEach(r => r[col] = '');
+      listChanged();
+    };
 
     // ダイアログで編集中の添付。適用するまで行には反映しない
     const attach = { row: null, items: [], searched: false };
