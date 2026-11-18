@@ -214,25 +214,11 @@ function toCellValue_(v) {
   return typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v;
 }
 
-// ID からツールの定義を返す
-function getTool_(id) {
-  const tool = TOOLS.find(t => t.id === id);
-  if (!tool) throw new Error(`ツール「${id}」は定義されていません。`);
-  return tool;
-}
-
-// 一斉メール送信の保存先スプレッドシートを返す。なければ作成する
-function getStore_() {
-  return getToolStore_(getTool_('mail'), createStore_);
-}
-
-// ツールの保存先スプレッドシートを返す。なければ create(folder, tool) で作成する。
-// フォルダは一覧を開いたときに doGet で作る。ここでも getDataFolder_ を通すので、
-// ツールの URL を直接開いてフォルダがまだないときも作られる（ツールごとにフォルダ作成を書く必要はない）。
+// 保存先スプレッドシートを返す。なければフォルダごと作成する。
 // 保存した ID はルートフォルダごとに分けて持つので、ルートを変えると新しい場所に作られる
-function getToolStore_(tool, create) {
+function getStore_() {
   const rootId = getDataRootId_();
-  const key = `STORE_${tool.id}_${rootId || 'mydrive'}`;
+  const key = `${APP.storeKeyPrefix}${rootId || 'mydrive'}`;
   const props = PropertiesService.getUserProperties();
   const saved = openIfAlive_(props.getProperty(key));
   if (saved) return saved;
@@ -241,13 +227,13 @@ function getToolStore_(tool, create) {
   lock.waitLock(10000);
   try {
     const folder = getDataFolder_(rootId);
-    const files = folder.getFilesByName(tool.spreadsheetName);
+    const files = folder.getFilesByName(APP.spreadsheetName);
     let ss = null;
     while (!ss && files.hasNext()) {
       const file = files.next();
       if (file.getMimeType() === MimeType.GOOGLE_SHEETS) ss = SpreadsheetApp.openById(file.getId());
     }
-    if (!ss) ss = create(folder, tool);
+    if (!ss) ss = createStore_(folder);
     props.setProperty(key, ss.getId());
     return ss;
   } finally {
@@ -298,8 +284,8 @@ function openIfAlive_(id) {
 }
 
 // スプレッドシートを新規作成し、最初のセットを用意する
-function createStore_(folder, tool) {
-  const ss = SpreadsheetApp.create(tool.spreadsheetName);
+function createStore_(folder) {
+  const ss = SpreadsheetApp.create(APP.spreadsheetName);
   DriveApp.getFileById(ss.getId()).moveTo(folder);
   const sheet = ss.getSheets()[0];
   sheet.setName('セット1');

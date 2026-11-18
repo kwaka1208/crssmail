@@ -1,12 +1,14 @@
 // アプリ全体の定義
 // データの保存先は次のどちらか
-//   標準：マイドライブ/<folderName>/<ツールのスプレッドシート>
-//   Script Properties の DATA_ROOT_FOLDER_ID にフォルダIDがあるとき：<そのフォルダ>/<メールアドレス>/<ツールのスプレッドシート>
+//   標準：マイドライブ/<folderName>/<spreadsheetName>
+//   Script Properties の DATA_ROOT_FOLDER_ID にフォルダIDがあるとき：<そのフォルダ>/<メールアドレス>/<spreadsheetName>
 // アプリ名は Script Properties の APP_NAME で、バージョンは APP_VERSION で変えられる（なければ name / version を使う）
 const APP = {
-  name: 'crssworks',                          // アプリ名の既定値（APP_NAME がないときに使う）
-  version: '1.0',                             // crssworks 全体のバージョン（x.x か x.xx。画面では先頭に v を付ける）。共通部分を変えてリリースするたびに上げる
-  folderName: 'crssworks',                    // 標準の保存先としてマイドライブ直下に作るフォルダ
+  name: 'crssmail',                           // アプリ名の既定値（APP_NAME がないときに使う）
+  version: '2.0',                             // バージョン（x.x か x.xx。画面では先頭に v を付ける）。リリースするたびに上げる
+  folderName: 'crssworks',                    // 標準の保存先としてマイドライブ直下に作るフォルダ（旧版と同じ場所を使うので変えない）
+  spreadsheetName: '一斉メール送信',          // 保存先のスプレッドシートの名前
+  storeKeyPrefix: 'STORE_mail_',              // 保存先のIDを記録する UserProperties のキーの接頭辞（旧版のデータを引き継ぐので変えない）
   rootFolderProperty: 'DATA_ROOT_FOLDER_ID',  // 保存先のルートフォルダを指定する Script Properties のキー
   appNameProperty: 'APP_NAME',                // 画面に出すアプリ名を指定する Script Properties のキー
   versionProperty: 'APP_VERSION',             // 画面に出すバージョンを指定する Script Properties のキー
@@ -22,21 +24,6 @@ function getAppName_() {
 function getAppVersion_() {
   return (PropertiesService.getScriptProperties().getProperty(APP.versionProperty) || '').trim().replace(/^v/i, '') || APP.version;
 }
-
-// ツールの定義（一覧の表示順）
-//   id：URL の ?tool= と UserProperties のキーに使うので、変えないこと
-//   version：ツールのバージョン（x.x か x.xx）。そのツールを変えてリリースするたびに上げる
-//   template：画面の HTML ファイル名（拡張子なし）
-const TOOLS = [
-  {
-    id: 'mail',
-    name: '一斉メール送信',
-    version: '1.1',
-    description: '宛先ごとに会社名や氏名を差し込んで、Gmail から一斉にメールを送ります。',
-    template: 'tool_mail',
-    spreadsheetName: '一斉メール送信',
-  },
-];
 
 // 1タブ＝1セットのレイアウト定義
 const SET_LAYOUT = {
