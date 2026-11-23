@@ -13,7 +13,20 @@ function getInitialData() {
       shortUrl: PropertiesService.getScriptProperties().getProperty('SHORT_URL') || '',
       sets: listSetNames_(ss),
       senders: listSenders_(),
+      passwordTemplate: isPasswordMailEnabled_() ? readPasswordTemplate_(ss) : null,
     };
+  });
+}
+
+// パスワード通知のテンプレート（アプリ全体で1つ）を保存する。後から保存したほうが残る
+function savePasswordTemplate(template) {
+  return respond_(() => {
+    if (!isPasswordMailEnabled_()) throw new UserError('パスワード通知は使えません。');
+    const t = validatePasswordTemplate_(template);
+    return withStoreLock_(ss => {
+      writePasswordTemplate_(ss, t);
+      return t;
+    });
   });
 }
 
@@ -90,6 +103,14 @@ function prepareSend(name) {
   });
 }
 
+// パスワード通知だけを送る前のチェック。返す形は prepareSend と同じ（対象は通知待ちの行）
+function preparePasswordSend(name) {
+  return respond_(() => {
+    const sheet = getSetSheet_(getStore_(), name);
+    return Object.assign(preparePasswordSend_(sheet), { revision: getSetRevision_(sheet) });
+  });
+}
+
 // 送信先リストの position 番目（0始まり）の内容を、自分宛てに1通送る
 function sendTest(name, position, to) {
   return respond_(() => sendTest_(getSetSheet_(getStore_(), name), position, to));
@@ -110,7 +131,20 @@ function sendBatch(name, revision, targets, progress) {
   }));
 }
 
-// sendBatch の送信中の進み具合 { seq, processed, sent, failed }（ロックは取らない）
+// targets（{ rowNumber, to }、最大10件）にパスワード通知メールを送る。ロックと版番号の扱いは sendBatch と同じ
+function sendPasswordBatch(name, revision, targets, progress) {
+  return respond_(() => withStoreLock_(ss => {
+    const sheet = getSetSheet_(ss, name);
+    assertSetRevision_(sheet, revision);
+    if (!Array.isArray(targets) || !targets.length || targets.length > SEND.batchSize) {
+      throw new UserError('送信先の指定が正しくありません。');
+    }
+    const results = sendPasswordRows_(sheet, targets, progress);
+    return { results: results, revision: bumpSetRevision_(sheet) };
+  }));
+}
+
+// sendBatch・sendPasswordBatch の送信中の進み具合 { seq, processed, sent, failed }（ロックは取らない）
 function getSendProgress(token) {
   return respond_(() => readSendProgress_(token));
 }

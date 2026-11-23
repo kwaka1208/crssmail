@@ -23,7 +23,7 @@ function fileInfo_(file) {
     mimeType: mimeType,
     size: file.getSize(),
     updated: toText_(file.getLastUpdated()),
-    allowed: ALLOWED_MIME_TYPES.includes(mimeType),
+    allowed: allowedMimeTypes_().includes(mimeType),
   };
 }
 
@@ -45,7 +45,7 @@ function lookupAttachments_(urls) {
 
 // Drive から添付できるファイルを探す（名前で絞り込み、更新日の新しい順）
 function searchAttachableFiles_(keyword) {
-  const conditions = ['trashed = false', '(' + ALLOWED_MIME_TYPES.map(t => `mimeType = '${t}'`).join(' or ') + ')'];
+  const conditions = ['trashed = false', '(' + allowedMimeTypes_().map(t => `mimeType = '${t}'`).join(' or ') + ')'];
   keyword = String(keyword || '').trim();
   if (keyword) conditions.push(`title contains '${keyword.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`);
 

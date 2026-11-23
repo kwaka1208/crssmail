@@ -64,7 +64,7 @@ function readSetWithRowNumbers_(sheet) {
 // 列を「固定列（定義順）＋差し込み列」に並べ直す。
 // 旧形式の添付1〜3は「添付」へ改行区切りでまとめる。シートを直接編集して固定列が欠けていても補う
 function normalizeList_(headers, rows) {
-  const fixed = SET_LAYOUT.fixedColumns;
+  const fixed = fixedColumns_();
   const legacy = SET_LAYOUT.legacyAttachmentColumns;
   const inserts = headers.filter(h => h && !fixed.includes(h) && !legacy.includes(h));
   const columns = fixed.concat(inserts.filter((h, i) => inserts.indexOf(h) === i));
@@ -151,7 +151,7 @@ function writeSetList_(sheet, columns, rows) {
 
 // 送信先リストを検証し、保存する形に整える
 function validateList_(columns, rows) {
-  const fixed = SET_LAYOUT.fixedColumns;
+  const fixed = fixedColumns_();
   if (!Array.isArray(columns) || !Array.isArray(rows)) throw new UserError('送信先リストの形式が正しくありません。');
   columns = columns.map(c => String(c).trim());
   if (fixed.some((c, i) => columns[i] !== c)) throw new UserError('送信先リストの固定の列が変更されています。画面を再読み込みしてください。');
@@ -196,6 +196,53 @@ function isValidAddressList_(value) {
 function commonAddressProblems_(set) {
   return SET_LAYOUT.fields.filter(f => ['commonCc', 'commonBcc'].includes(f.key) && !isValidAddressList_(set[f.key]))
     .map(f => `${f.label}「${set[f.key]}」はメールアドレスの形式ではありません。`);
+}
+
+// パスワード通知のテンプレートを読む。シートがなければ既定の文面を返す
+function readPasswordTemplate_(ss) {
+  const sheet = ss.getSheetByName(PASSWORD_MAIL.sheetName);
+  if (!sheet) return Object.assign({}, PASSWORD_MAIL.template);
+  const fields = PASSWORD_MAIL.fields;
+  const values = sheet.getRange(fields[0].row, 2, fields.length, 1).getValues();
+  return Object.fromEntries(fields.map((f, i) => [f.key, toText_(values[i][0])]));
+}
+
+// パスワード通知のテンプレートを書き込む。シートがなければ作る（名前が _ で始まるので、セットの一覧には出ない）
+function writePasswordTemplate_(ss, template) {
+  const fields = PASSWORD_MAIL.fields;
+  let sheet = ss.getSheetByName(PASSWORD_MAIL.sheetName);
+  if (!sheet) {
+    sheet = ss.insertSheet(PASSWORD_MAIL.sheetName, ss.getSheets().length);
+    sheet.getRange(fields[0].row, 1, fields.length, 1).setValues(fields.map(f => [f.label])).setFontWeight('bold');
+    sheet.getRange(fields[0].row, 2, fields.length, 1).setWrap(true).setVerticalAlignment('top');
+  }
+  sheet.getRange(fields[0].row, 2, fields.length, 1).setValues(fields.map(f => [toCellValue_(template[f.key])]));
+}
+
+// パスワード通知のテンプレートを検証し、保存する形に整える
+function validatePasswordTemplate_(template) {
+  const t = {};
+  PASSWORD_MAIL.fields.forEach(f => t[f.key] = String((template || {})[f.key] || ''));
+  t.subject = t.subject.trim();
+  const problems = passwordTemplateProblems_(t);
+  if (problems.length) throw new UserError(problems.join('\n'));
+  return t;
+}
+
+// パスワード通知のテンプレートの問題を返す（シートを直接編集された場合にも使う）
+function passwordTemplateProblems_(t) {
+  const problems = [];
+  if (!t.subject.trim()) problems.push('パスワード通知の件名が空です。');
+  if (t.subject.length > 250) problems.push('パスワード通知の件名は250文字以内にしてください。');
+  if (t.body.length > 50000) problems.push('パスワード通知の本文は50,000文字以内にしてください。');
+  if (!t.body.includes(`{${PASSWORD_MAIL.required}}`)) problems.push(`パスワード通知の本文に {${PASSWORD_MAIL.required}} を入れてください。`);
+  const unknown = [...(t.subject + '\n' + t.body).matchAll(/\{([^{}\n]+)\}/g)]
+    .map(m => m[1]).filter((k, i, all) => !PASSWORD_MAIL.inserts.includes(k) && all.indexOf(k) === i);
+  if (unknown.length) {
+    problems.push(`パスワード通知で使えない差し込みがあります：${unknown.map(k => `{${k}}`).join(' ')}` +
+      `（使えるのは ${PASSWORD_MAIL.inserts.map(k => `{${k}}`).join(' ')}）`);
+  }
+  return problems;
 }
 
 // 送信元として使えるアドレス（自分のアドレス＋Gmailの「他のアドレスから送信」）
@@ -330,7 +377,7 @@ function initSetSheet_(sheet) {
   sheet.getRange(fields[0].row, 2, fields.length, 1).setWrap(true).setVerticalAlignment('top');
 
   // 送信先リストの見出し
-  const headers = SET_LAYOUT.fixedColumns.concat(values.insertColumns);
+  const headers = fixedColumns_().concat(values.insertColumns);
   sheet.getRange(SET_LAYOUT.headerRow, 1, 1, headers.length)
     .setValues([headers])
     .setFontWeight('bold')

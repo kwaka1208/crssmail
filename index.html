@@ -85,6 +85,7 @@
     .list-title { font-size: 16px; margin: 24px 0 8px; }
     .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .list-toolbar .count { font-size: 13px; color: var(--muted); }
+    .password-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 12px; border-radius: var(--radius); background: var(--accent-weak); font-size: 14px; }
     .list-footer { margin-top: 8px; }
     .list th.add-col { padding: 2px 6px; }
     .list th.add-col button { white-space: nowrap; font-size: 12px; padding: 2px 8px; border-style: dashed; color: var(--muted); background: var(--surface); }
@@ -165,6 +166,7 @@
     .send-problems li.error { color: var(--danger); }
     .send-progress { margin: 0 0 12px; font-size: 14px; }
     .send-progress progress { display: block; width: 100%; margin-bottom: 4px; }
+    .send-progress div { white-space: pre-line; }
     .attach-total { font-size: 13px; color: var(--muted); margin: 6px 0 12px; }
     .attach-total.over { color: var(--danger); }
     .attach-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
@@ -247,6 +249,11 @@
         </div>
 
         <h3 class="list-title">送信先リスト</h3>
+        <div class="password-pending" id="password-pending" hidden>
+          <span id="password-pending-count"></span>
+          <button type="button" id="btn-send-password">パスワード通知を送る…</button>
+          <span class="status" id="password-pending-status"></span>
+        </div>
         <div class="list-toolbar">
           <span class="count" id="list-count"></span>
           <button type="button" id="btn-clear-attachments" title="全行の添付を外します（Drive のファイルは削除しません）">添付をすべて外す</button>
@@ -346,7 +353,13 @@
   </dialog>
 
   <script>
-    const FIXED = <?!= JSON.stringify(SET_LAYOUT.fixedColumns) ?>; // 送信先リストの固定列
+    const FIXED = <?!= JSON.stringify(fixedColumns_()) ?>; // 送信先リストの固定列
+    const ALLOWED_TYPES_LABEL = <?!= JSON.stringify(allowedTypesLabel_()) ?>; // 添付できる形式の名前
+    const PASSWORD_MAIL_ENABLED = <?!= isPasswordMailEnabled_() ?>; // パスワード通知メールを使えるか
+    const PASSWORD_COLUMN = <?!= JSON.stringify(PASSWORD_MAIL.column) ?>; // パスワードの列
+    const PASSWORD_SENT_COLUMN =<?!= JSON.stringify(PASSWORD_MAIL.sentColumn) ?>; // パスワード通知の送信日時の列
+    const PASSWORD_DELAY = <?!= SEND.passwordMailDelay ?>; // 本体を送り終えてから、パスワード通知を送り始めるまでの待ち時間
+    const READONLY_COLUMNS = ['送信日時'].concat(PASSWORD_MAIL_ENABLED ? [PASSWORD_SENT_COLUMN] : []); // 送信時に記録する列（画面では編集しない）
     const MAX_ROWS = <?!= SET_LAYOUT.maxRows ?>;
     const MAX_ATTACHMENT_BYTES = <?!= SET_LAYOUT.maxAttachmentBytes ?>;
     const HEADER_ROW = <?!= SET_LAYOUT.headerRow ?>;
@@ -445,6 +458,7 @@
       $('set-body').hidden = false;
       $('save-status').textContent = '';
       $('test-status').textContent = '';
+      $('password-pending-status').textContent = '';
     }
 
     // --- 保存 ---
@@ -648,7 +662,8 @@
         if (name !== state.current) return;
         if (!res.ok) { status.textContent = res.error; return; }
         const notes = res.data.problems.length ? `（注意：${res.data.problems.join(' / ')}）` : '';
-        status.textContent = `${position + 1} 件目の内容で ${res.data.to} 宛てにテスト送信しました${notes}`;
+        const password = res.data.passwordMail ? '（パスワード通知も送りました）' : '';
+        status.textContent = `${position + 1} 件目の内容で ${res.data.to} 宛てにテスト送信しました${password}${notes}`;
       } finally {
         $('btn-test').disabled = false;
       }
@@ -660,37 +675,49 @@
 
     // 確認ダイアログで表示中の送信内容。mode は confirm（確認）→ sending（送信中）→ done（結果）
     // seq は送信中の回の番号（回が終わったら 0。遅れて届いた途中経過で表示を戻さないため）
-    const sending = { name: null, prepared: null, mode: 'confirm', stopRequested: false, seq: 0, token: '' };
+    // kind は main（本体と、要ればパスワード通知）か password（通知待ちの行にパスワード通知だけを送る）
+    const sending = { kind: 'main', name: null, prepared: null, mode: 'confirm', stopRequested: false, seq: 0, token: '' };
+
+    // 送信の種類ごとの、送信前チェックの関数、押したボタン、状況を出す欄、ダイアログのタイトル
+    const SEND_KINDS = {
+      main: { prepare: 'prepareSend', button: 'btn-send', status: 'save-status',
+        titles: { confirm: '送信の確認', sending: '送信中', done: '送信の結果' } },
+      password: { prepare: 'preparePasswordSend', button: 'btn-send-password', status: 'password-pending-status',
+        titles: { confirm: 'パスワード通知の確認', sending: '送信中（パスワード通知）', done: 'パスワード通知の結果' } },
+    };
 
     // 保存してから送信前のチェックをし、確認ダイアログを開く
-    async function openSendDialog() {
+    async function openSendDialog(kind) {
       if (!state.set) return;
-      $('btn-send').disabled = true;
+      const k = SEND_KINDS[kind];
+      $(k.button).disabled = true;
       try {
-        if (!await save() || state.dirty) { $('save-status').textContent = '保存できなかったため、送信を中止しました。'; return; }
+        if (!await save() || state.dirty) { $(k.status).textContent = '保存できなかったため、送信を中止しました。'; return; }
         const name = state.current;
-        $('save-status').textContent = '送信前のチェック中…';
-        const res = await call('prepareSend', name);
+        $(k.status).textContent = '送信前のチェック中…';
+        const res = await call(k.prepare, name);
         if (name !== state.current) return;
-        if (!res.ok) { $('save-status').textContent = res.error; return; }
-        $('save-status').textContent = '';
+        if (!res.ok) { $(k.status).textContent = res.error; return; }
+        $(k.status).textContent = '';
+        sending.kind = kind;
         sending.name = name;
         sending.prepared = res.data;
         setSendMode('confirm');
         renderSendDialog();
         $('send-dialog').showModal();
       } finally {
-        $('btn-send').disabled = false;
+        $(k.button).disabled = false;
       }
     }
 
     function renderSendDialog() {
       const p = sending.prepared;
+      const password = sending.kind === 'password';
       $('send-summary').innerHTML = `
         <dt>セット</dt><dd>${escapeHtml(sending.name)}</dd>
         <dt>送信元</dt><dd>${escapeHtml(p.fromName ? `${p.fromName} <${p.fromAddress}>` : p.fromAddress)}</dd>
-        <dt>送信件数</dt><dd>${p.targets.length} 通</dd>
-        <dt>宛先の数</dt><dd>${p.recipients} 件（CC・BCC を含む）／ 今日の残り送信数 ${p.remaining} 件</dd>`;
+        <dt>送信件数</dt><dd>${p.targets.length} 通${password ? '（パスワード通知）' : ''}</dd>
+        <dt>宛先の数</dt><dd>${p.recipients} 件（CC・BCC${PASSWORD_MAIL_ENABLED && !password ? '・パスワード通知' : ''} を含む）／ 今日の残り送信数 ${p.remaining} 件</dd>`;
 
       const more = p.problemCount - p.problems.length;
       $('send-problems').hidden = !p.problems.length;
@@ -699,7 +726,9 @@
         + (more > 0 ? `<li>ほか ${more} 件</li>` : '');
 
       const reasons = [];
-      if (!p.targets.length) reasons.push('送信する行がありません。送信先リストの「送信」をオンにしてください。');
+      if (!p.targets.length) {
+        reasons.push(password ? 'パスワード通知を送る行がありません。' : '送信する行がありません。送信先リストの「送信」をオンにしてください。');
+      }
       if (p.problems.some(x => x.level === 'error')) reasons.push('赤字の問題を直してから送信してください。');
       if (p.recipients > p.remaining) reasons.push('宛先の数が今日の残り送信数を超えています。');
       $('send-error').textContent = reasons.join(' ');
@@ -708,7 +737,7 @@
 
     function setSendMode(mode) {
       sending.mode = mode;
-      $('send-title').textContent = { confirm: '送信の確認', sending: '送信中', done: '送信の結果' }[mode];
+      $('send-title').textContent = SEND_KINDS[sending.kind].titles[mode];
       $('send-problems').hidden = mode !== 'confirm' || !sending.prepared.problems.length;
       $('send-progress').hidden = mode === 'confirm';
       $('send-failures').hidden = true;
@@ -719,68 +748,121 @@
       if (mode !== 'confirm') $('send-error').textContent = '';
     }
 
+    function progressText(done, total, sent, failed) {
+      return `${done} / ${total} 通を処理（送信 ${sent} 通、失敗 ${failed} 通）`;
+    }
+
     function renderSendProgress(done, total, sent, failed) {
       $('send-bar').max = total;
       $('send-bar').value = done;
-      $('send-count').textContent = `${done} / ${total} 通を処理（送信 ${sent} 通、失敗 ${failed} 通）`
+      $('send-count').textContent = progressText(done, total, sent, failed)
         + (sending.mode === 'sending' && sending.stopRequested ? '　中断しています…' : '');
     }
 
-    // targets を BATCH_SIZE 件ずつ送る。時間切れなどで送れなかった行（retry）は次の回に回す
+    // 本体を送り、パスワード通知が要る行があれば、待ち時間のあとに通知を送る
+    // 本体が途中で止まった場合も、送れた行のぶんの通知は送る（受け取った人がzipを開けなくならないように）
+    // kind が password のときは、通知待ちの行に通知だけをすぐ送る
     async function runSend() {
       const name = sending.name;
-      const queue = sending.prepared.targets.slice();
-      const total = queue.length;
-      let revision = sending.prepared.revision;
-      let sent = 0;
-      const failures = [];
-      let stopReason = '';
-      let uncertain = false; // 呼び出しが失敗し、送れたかどうか分からない行がある
-      const token = Date.now().toString(36) + Math.random().toString(36).slice(2); // 途中経過の問い合わせと中断に使う
+      const p = sending.prepared;
+      setSendMode('sending');
+      let main = null;
+      let notice = null;
+      let skipped = 0; // 中断したため送らなかったパスワード通知の数
+      if (sending.kind === 'password') {
+        notice = await sendInBatches('sendPasswordBatch', name, p.targets, p.revision);
+      } else {
+        main = await sendInBatches('sendBatch', name, p.targets, p.revision);
+        if (main.pending.length && await waitBeforePasswordMail(main.pending.length)) {
+          $('send-title').textContent = SEND_KINDS.password.titles.sending;
+          notice = await sendInBatches('sendPasswordBatch', name, main.pending, main.revision);
+        } else {
+          skipped = main.pending.length;
+        }
+      }
+
+      setSendMode('done');
+      const last = notice || main;
+      $('send-bar').max = last.total;
+      $('send-bar').value = last.total - last.rest;
+      const summary = r => progressText(r.total - r.rest, r.total, r.sent, r.failures.length) + (r.rest ? `、未送信 ${r.rest} 通` : '');
+      const lines = [];
+      if (main) lines.push((main.pending.length ? '本体：' : '') + summary(main));
+      if (notice) lines.push('パスワード通知：' + summary(notice));
+      if (skipped) lines.push(`パスワード通知：中断したため、${skipped} 通を送っていません。`);
+      $('send-count').textContent = lines.join('\n');
+
+      const failures = (main ? main.failures : []).concat((notice ? notice.failures : []).map(f => 'パスワード通知 ' + f));
+      $('send-failures').hidden = !failures.length;
+      $('send-failures').innerHTML = failures.map(f => `<li class="error">${escapeHtml(f)}</li>`).join('');
+      $('send-error').textContent = [
+        main && main.stopReason,
+        main && main.uncertain ? `最後の ${BATCH_SIZE} 通までは、送れたかどうか分かりません。送信先リストの「送信日時」で確認してください。` : '',
+        notice && notice.stopReason ? 'パスワード通知：' + notice.stopReason : '',
+        notice && notice.uncertain ? `パスワード通知の最後の ${BATCH_SIZE} 通までは、送れたかどうか分かりません。送信先リストの「${PASSWORD_SENT_COLUMN}」で確認してください。` : '',
+      ].filter(Boolean).join(' ');
+    }
+
+    // targets（{ rowNumber, to }）を BATCH_SIZE 件ずつ fn（sendBatch / sendPasswordBatch）で送る
+    // 時間切れなどで送れなかった行（retry）は次の回に回す
+    // 戻り値：{ total, rest（未送信の数）, sent, failures, stopReason, uncertain, revision, pending（パスワード通知が要る行）}
+    async function sendInBatches(fn, name, targets, revision) {
+      const queue = targets.slice();
+      const out = { total: queue.length, rest: 0, sent: 0, failures: [], stopReason: '', uncertain: false, revision: revision, pending: [] };
+      // 途中経過の問い合わせと中断に使う。中断の依頼が次の段階に残らないよう、段階ごとに作る
+      const token = Date.now().toString(36) + Math.random().toString(36).slice(2);
       sending.token = token;
       let seq = 0;
 
       sending.stopRequested = false;
-      setSendMode('sending');
-      renderSendProgress(0, total, 0, 0);
+      renderSendProgress(0, out.total, 0, 0);
       while (queue.length) {
-        if (sending.stopRequested) { stopReason = '中断しました。'; break; }
-        const before = { done: total - queue.length, sent: sent, failed: failures.length };
+        if (sending.stopRequested) { out.stopReason = '中断しました。'; break; }
+        const before = { done: out.total - queue.length, sent: out.sent, failed: out.failures.length };
         const batch = queue.splice(0, BATCH_SIZE);
         sending.seq = ++seq;
         // 返事を待つあいだ、1通ごとの進み具合を問い合わせて表示する
         const timer = setInterval(async () => {
           const p = await call('getSendProgress', token);
           if (!p.ok || !p.data || p.data.seq !== seq || sending.seq !== seq) return;
-          renderSendProgress(before.done + p.data.processed, total, before.sent + p.data.sent, before.failed + p.data.failed);
+          renderSendProgress(before.done + p.data.processed, out.total, before.sent + p.data.sent, before.failed + p.data.failed);
         }, 1500);
-        const res = await call('sendBatch', name, revision, batch, { token: token, seq: seq });
+        const res = await call(fn, name, out.revision, batch, { token: token, seq: seq });
         clearInterval(timer);
         sending.seq = 0;
-        if (!res.ok) { queue.unshift(...batch); stopReason = res.error; uncertain = true; break; }
-        revision = res.data.revision;
+        if (!res.ok) { queue.unshift(...batch); out.stopReason = res.error; out.uncertain = true; break; }
+        out.revision = res.data.revision;
         const retry = [];
         res.data.results.forEach(r => {
-          if (r.ok) sent++;
-          else if (r.retry) retry.push(batch.find(t => t.rowNumber === r.rowNumber));
-          else failures.push(`${r.rowNumber - HEADER_ROW}行目：${r.error}`);
+          const target = batch.find(t => t.rowNumber === r.rowNumber);
+          if (r.ok) {
+            out.sent++;
+            if (r.passwordPending) out.pending.push({ rowNumber: r.rowNumber, to: target.to });
+          }
+          else if (r.retry) retry.push(target);
+          else out.failures.push(`${r.rowNumber - HEADER_ROW}行目：${r.error}`);
         });
         queue.unshift(...retry);
-        renderSendProgress(total - queue.length, total, sent, failures.length);
-        if (sending.stopRequested) { stopReason = '中断しました。'; break; }
+        renderSendProgress(out.total - queue.length, out.total, out.sent, out.failures.length);
+        if (sending.stopRequested) { out.stopReason = '中断しました。'; break; }
         // 1通も進まなかったら、上限に達したなどで送れない状態なので止める
-        if (retry.length && retry.length === res.data.results.length) { stopReason = res.data.results[0].error; break; }
+        if (retry.length && retry.length === res.data.results.length) { out.stopReason = res.data.results[0].error; break; }
       }
+      out.rest = queue.length;
+      return out;
+    }
 
-      setSendMode('done');
-      renderSendProgress(total - queue.length, total, sent, failures.length);
-      if (queue.length) $('send-count').textContent += `、未送信 ${queue.length} 通`;
-      $('send-failures').hidden = !failures.length;
-      $('send-failures').innerHTML = failures.map(f => `<li class="error">${escapeHtml(f)}</li>`).join('');
-      $('send-error').textContent = [
-        stopReason,
-        uncertain ? `最後の ${BATCH_SIZE} 通までは、送れたかどうか分かりません。送信先リストの「送信日時」で確認してください。` : '',
-      ].filter(Boolean).join(' ');
+    // パスワード通知を送り始めるまで、残り秒数を表示して待つ。待っているあいだに中断されたら false
+    // 本体の送信中に中断していても、ここで改めて中断できるよう、中断の状態を戻す
+    async function waitBeforePasswordMail(count) {
+      sending.stopRequested = false;
+      $('send-stop').disabled = false;
+      for (let s = Math.ceil(PASSWORD_DELAY / 1000); s > 0; s--) {
+        if (sending.stopRequested) return false;
+        $('send-count').textContent = `本体の送信が終わりました。${s} 秒後に、パスワード通知（${count} 通）を送ります。`;
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      return !sending.stopRequested;
     }
 
     function closeSendDialog() {
@@ -792,7 +874,8 @@
       if (reload) selectSet(state.current);
     }
 
-    $('btn-send').onclick = openSendDialog;
+    $('btn-send').onclick = () => openSendDialog('main');
+    $('btn-send-password').onclick = () => openSendDialog('password');
     $('send-cancel').onclick = closeSendDialog;
     $('send-ok').onclick = runSend;
     // 送っている1通が終わったら止まる（サーバーが1通ごとに中断の依頼を確かめる）
@@ -827,7 +910,7 @@
       if (col === '送信') {
         return `<td class="check"><input type="checkbox" data-r="${r}" data-c="${c}" ${value ? 'checked' : ''} aria-label="${r + 1}行目を送信"></td>`;
       }
-      if (col === '送信日時') return `<td class="readonly">${escapeHtml(value)}</td>`;
+      if (READONLY_COLUMNS.includes(col)) return `<td class="readonly">${escapeHtml(value)}</td>`;
       if (col === '添付') {
         const urls = splitAttachments(value);
         const bad = urls.some(u => !extractFileId(u)) ? 'invalid' : '';
@@ -875,6 +958,20 @@
       const all = $('check-all');
       all.checked = filled.length > 0 && filled.every(r => r[check]);
       all.indeterminate = !all.checked && filled.some(r => r[check]);
+      updatePasswordPending();
+    }
+
+    // パスワード通知を待っている行（本体を送信済みで、パスワードがあり、まだ通知していない）があれば案内を出す
+    // 判定はサーバーの isPasswordPending_ と同じ。送るときはサーバーが改めて判定する
+    function updatePasswordPending() {
+      const { columns, rows } = state.set;
+      const sent = columns.indexOf('送信日時');
+      const password = columns.indexOf(PASSWORD_COLUMN);
+      const notified = columns.indexOf(PASSWORD_SENT_COLUMN);
+      const count = PASSWORD_MAIL_ENABLED && password >= 0
+        ? rows.filter(r => r[sent] && r[password] && !(notified >= 0 && r[notified])).length : 0;
+      $('password-pending').hidden = !count;
+      $('password-pending-count').textContent = `パスワード通知を送っていない行が ${count} 件あります。`;
     }
 
     // セルの入力
@@ -978,7 +1075,7 @@
       return rows;
     }
 
-    // (r0, c0) を起点に貼り付ける。行が足りなければ増やし、はみ出した列と送信日時列は無視する
+    // (r0, c0) を起点に貼り付ける。行が足りなければ増やし、はみ出した列と送信日時・通知日時の列は無視する
     function pasteTable(r0, c0, grid) {
       const { columns, rows } = state.set;
       if (r0 + grid.length > MAX_ROWS) {
@@ -989,7 +1086,7 @@
         while (rows.length <= r0 + i) rows.push(blankRow());
         line.forEach((value, j) => {
           const c = c0 + j;
-          if (c >= columns.length || columns[c] === '送信日時') return;
+          if (c >= columns.length || READONLY_COLUMNS.includes(columns[c])) return;
           rows[r0 + i][c] = columns[c] === '送信' ? /^(true|1|yes|✓|☑|○)$/i.test(value.trim())
             : columns[c] === '添付' ? value.split(/[\s,]+/).filter(Boolean).join('\n')
             : value.trim();
@@ -1129,7 +1226,7 @@
       $('attach-list').innerHTML = attach.items.length ? attach.items.map((item, i) => {
         const name = item.loading ? '読み込み中…' : item.name || item.url;
         const link = item.name ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(name)}</a>` : escapeHtml(name);
-        const warn = item.error ? item.error : item.allowed === false ? 'PDF 以外は送信できません' : '';
+        const warn = item.error ? item.error : item.allowed === false ? `${ALLOWED_TYPES_LABEL} 以外は送信できません` : '';
         return `<li><span class="name">${link}${warn ? `<br><span class="warn">${escapeHtml(warn)}</span>` : ''}</span>`
           + `<span class="size">${formatSize(item.size)}</span>`
           + `<button type="button" data-remove="${i}" title="外す">×</button></li>`;

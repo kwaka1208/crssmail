@@ -6,3 +6,6 @@
 
 # 展開先のスクリプトID・デプロイID（環境ごとに用意する）
 targets.mk
+
+# 展開先ごとの機能の有無（push のたびに targets.mk から Makefile が生成する）
+features.js

@@ -9,12 +9,18 @@
 #   NAME_<名前>      … 画面に出す表示名（どこへ出しているかの取り違え防止）
 #   SCRIPT_ID_<名前> … GASプロジェクトのスクリプトID
 #   DEPLOY_ID_<名前> … ウェブアプリのデプロイID（URLが変わらないよう使い回す）
+#
+# 展開先ごとに機能を有効にするときは、次も定義する（書かなければ off）。
+# push のたびに features.js に書き出され、コードと一緒に送られる。
+#
+#   PASSWORD_MAIL_<名前> … パスワード通知メール（on / off）
 
 TARGETS := main
 
 NAME_main      := 本番
 SCRIPT_ID_main := ここにスクリプトIDを書く
 DEPLOY_ID_main := ここにデプロイIDを書く
+PASSWORD_MAIL_main := off
 
 # 2つ目以降はこの形で足す
 #
