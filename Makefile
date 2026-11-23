@@ -1,11 +1,11 @@
 # clasp 操作。展開先は targets.mk に定義する。
 #
-#   make release          … 全展開先へ push してデプロイを更新
-#   make release t=main   … main だけへ
-#   make release t="main katariba"  … 複数を指定
+#   make deploy           … 全展開先へ push してデプロイを更新
+#   make deploy  t=main   … main だけへ
+#   make deploy  t="main katariba"  … 複数を指定
 #   make targets          … 定義済みの展開先一覧
 #
-# push / deploy / release / create-deploy は t を省くと全展開先が対象。
+# push / deploy / create-deploy は t を省くと全展開先が対象。
 # pull / open / app / status は1つだけが対象で、展開先が
 # 複数あるときは t の指定が要る。
 
@@ -42,6 +42,11 @@ IGNORE := $(if $(wildcard .claspignore),-I .claspignore)
 
 CLASP = $(COMMAND) -P $(CLASP_DIR)/$(1).json $(IGNORE)
 
+# 展開先ごとの機能の有無（targets.mk の PASSWORD_MAIL_<名前> := on|off。書かなければ off）
+# push の直前に features.js へ書き出し、コードと一緒に送る
+feature_ = $(if $(filter-out on off,$(PASSWORD_MAIL_$(1))),$(error PASSWORD_MAIL_$(1) は on か off にしてください（指定: $(PASSWORD_MAIL_$(1))）),$(if $(filter on,$(PASSWORD_MAIL_$(1))),true,false))
+write_features = printf '// make が targets.mk から生成する。手で編集しない\nconst FEATURES = {\n  passwordMail: %s, // パスワード通知メール\n};\n' '$(call feature_,$(1))' > features.js && echo "    パスワード通知メール: $(call feature_,$(1))"
+
 PROJECTS := $(foreach n,$(TARGETS),$(CLASP_DIR)/$(n).json)
 
 # clasp のプロジェクトファイルは targets.mk から生成する（Git管理しない）。
@@ -64,17 +69,8 @@ push: | $(PROJECTS)
 
 _push:
 	@echo "==> [$(ONE)] $(NAME_$(ONE)) へ push"
+	@$(call write_features,$(ONE))
 	@$(call CLASP,$(ONE)) push --force
-
-# デプロイを更新（URLは変わらない）
-deploy: | $(PROJECTS)
-	$(if $(d),,$(error エラー: 引数 d が指定されていません。例: make deploy d=説明))
-	@for n in $(EACH); do $(MAKE) --no-print-directory _deploy t=$$n d='$(d)' || exit 1; done
-
-_deploy:
-	@$(call need_deploy_id,$(ONE))
-	@echo "==> [$(ONE)] $(NAME_$(ONE)) のデプロイを更新"
-	@$(call CLASP,$(ONE)) deploy --deploymentId $(DEPLOY_ID_$(ONE)) --description "$(d)"
 
 # 新しいデプロイを作成（URLが変わる。作ったら targets.mk の DEPLOY_ID を書き換えること）
 create-deploy: | $(PROJECTS)
@@ -85,15 +81,16 @@ _create-deploy:
 	@echo "==> [$(ONE)] $(NAME_$(ONE)) に新しいデプロイを作成"
 	@$(call CLASP,$(ONE)) deploy --description "$(d)"
 
-# push してデプロイを更新
-release: | $(PROJECTS)
-	@for n in $(EACH); do $(MAKE) --no-print-directory _release t=$$n || exit 1; done
+# push してデプロイを更新（URLは変わらない）。d=説明 は任意
+deploy: | $(PROJECTS)
+	@for n in $(EACH); do $(MAKE) --no-print-directory _deploy t=$$n d='$(d)' || exit 1; done
 
-_release:
+_deploy:
 	@$(call need_deploy_id,$(ONE))
-	@echo "==> [$(ONE)] $(NAME_$(ONE)) へリリース"
+	@echo "==> [$(ONE)] $(NAME_$(ONE)) へデプロイ"
+	@$(call write_features,$(ONE))
 	@$(call CLASP,$(ONE)) push --force
-	@$(call CLASP,$(ONE)) deploy --deploymentId $(DEPLOY_ID_$(ONE))
+	@$(call CLASP,$(ONE)) deploy --deploymentId $(DEPLOY_ID_$(ONE)) $(if $(d),--description "$(d)")
 
 # --- 1つの展開先だけを相手にする操作 -----------------------------------------
 
@@ -121,15 +118,14 @@ app: | $(PROJECTS)
 # 定義済みの展開先一覧
 targets:
 	@echo "定義済みの展開先（targets.mk）"
-	@$(foreach n,$(TARGETS),echo "  $(n)  $(NAME_$(n))"; echo "    script:  $(SCRIPT_ID_$(n))"; echo "    deploy:  $(DEPLOY_ID_$(n))";)
+	@$(foreach n,$(TARGETS),echo "  $(n)  $(NAME_$(n))"; echo "    script:  $(SCRIPT_ID_$(n))"; echo "    deploy:  $(DEPLOY_ID_$(n))"; echo "    パスワード通知メール: $(call feature_,$(n))";)
 
 help:
 	@echo "使い方: make <コマンド> [t=<展開先>]"
 	@echo ""
 	@echo "  全展開先が対象（t で絞れる。複数は t=\"a b\"）"
 	@echo "    push            スクリプトをクラウドに反映"
-	@echo "    release         push してデプロイを更新"
-	@echo "    deploy d=説明   デプロイを更新（URLは変わらない）"
+	@echo "    deploy [d=説明] push してデプロイを更新（URLは変わらない）"
 	@echo "    create-deploy d=説明  新しいデプロイを作成（URLが変わる）"
 	@echo ""
 	@echo "  1つの展開先が対象（複数あるときは t が要る）"
@@ -145,4 +141,4 @@ help:
 	@echo "  定義済みの展開先: $(TARGETS)"
 
 .PHONY: login push _push deploy _deploy create-deploy _create-deploy \
-        release _release pull status open app targets help
+        pull status open app targets help

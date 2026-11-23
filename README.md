@@ -121,12 +121,12 @@ DEPLOY_ID_main := xxxxxx...       # Web アプリのデプロイ ID
 
 展開先を増やすときは、`TARGETS += 名前` を足して、同じ3つの変数を書きます。展開先どうしで共有されるのはコードだけです。スクリプト プロパティ（保存先や短い URL）は、展開先ごとに設定します。
 
-### 開発中は `make push`、本番は `make release`
+### 開発中は `make push`、本番は `make deploy`
 
 | コマンド | すること |
 |---|---|
 | `make push` | スクリプトを反映する。デプロイは更新しない |
-| `make release` | push して、デプロイを更新する（URL は変わらない） |
+| `make deploy` | push して、デプロイを更新する（URL は変わらない） |
 | `make status` | push されるファイルを確認する |
 | `make open` | スクリプトエディタを開く |
 | `make app` | Web アプリを開く |
@@ -135,7 +135,7 @@ DEPLOY_ID_main := xxxxxx...       # Web アプリのデプロイ ID
 
 展開先が複数あるときは、`make push t=main` のように `t` で絞れます。
 
-開発中は `make push` だけを使い、スクリプトエディタの「デプロイ」→「デプロイをテスト」で開く `/dev` の URL で確かめます。問題がなければ `make release` で本番に反映します。
+開発中は `make push` だけを使い、スクリプトエディタの「デプロイ」→「デプロイをテスト」で開く `/dev` の URL で確かめます。問題がなければ `make deploy` で本番に反映します。
 
 `make create-deploy` は新しいデプロイを作るので、URL が変わります。利用者に配った URL が使えなくなるため、ふだんは使いません。使ったときは `targets.mk` の `DEPLOY_ID` を書き換えてください。
 
