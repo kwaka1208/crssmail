@@ -56,6 +56,8 @@
       border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
     }
     .set-head .add { border-style: dashed; color: var(--muted); }
+    .set-head .delete { color: var(--muted); }
+    .set-head .delete:not(:disabled):hover { color: var(--danger); border-color: var(--danger); }
     .placeholder { color: var(--muted); }
 
     .editor { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -198,6 +200,7 @@
           <select id="set-select"></select>
           <button type="button" id="btn-rename">名前を変更</button>
           <button type="button" id="btn-duplicate">複製</button>
+          <button type="button" class="delete" id="btn-delete">削除</button>
           <button type="button" class="add" id="btn-create">＋ 新しいセット</button>
         </div>
         <p class="placeholder" id="set-loading">読み込み中…</p>
@@ -419,7 +422,7 @@
         `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
       $('set-select').value = state.current || '';
       $('set-select').disabled = !state.sets.length;
-      $('btn-rename').disabled = $('btn-duplicate').disabled = !state.current;
+      $('btn-rename').disabled = $('btn-duplicate').disabled = $('btn-delete').disabled = !state.current;
     }
 
     // 未保存の変更があれば、破棄してよいか確認する
@@ -1380,6 +1383,19 @@
       if (!confirmDiscard()) return;
       askName('セットを複製', `${state.current}のコピー`,
         setOperation(name => ['duplicateSet', state.current, name], selectSet));
+    };
+    // 削除のあとはサーバーが選んだセット（右隣、右端なら左隣）を読み込む。最後の1つは削除できない
+    $('btn-delete').onclick = async () => {
+      if (state.sets.length <= 1) { alert('最後のセットは削除できません。'); return; }
+      const name = state.current;
+      const unsaved = state.dirty ? '\n保存していない変更も破棄されます。' : '';
+      if (!confirm(`セット「${name}」を削除しますか？\n送信先リストも含めて消えます。${unsaved}\n元に戻すには、スプレッドシートの変更履歴から復元してください。`)) return;
+      $('btn-delete').disabled = true;
+      const res = await call('deleteSet', name);
+      $('btn-delete').disabled = false;
+      if (!res.ok) { alert(res.error); return; }
+      state.sets = res.data.sets;
+      selectSet(res.data.current);
     };
 
     // 初期表示

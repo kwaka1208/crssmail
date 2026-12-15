@@ -82,6 +82,20 @@ function renameSet(oldName, name) {
   }));
 }
 
+// セットを削除する。最後の1つは削除できない
+// 削除のあとは右隣のセットを選ぶ（右端だったときは左隣）
+function deleteSet(name) {
+  return respond_(() => withStoreLock_(ss => {
+    const sheet = getSetSheet_(ss, name);
+    const before = listSetNames_(ss);
+    if (before.length <= 1) throw new UserError('最後のセットは削除できません。');
+    const index = before.indexOf(sheet.getName());
+    ss.deleteSheet(sheet);
+    const sets = listSetNames_(ss);
+    return { sets: sets, current: sets[Math.min(index, sets.length - 1)] };
+  }));
+}
+
 // 添付ファイルの情報（名前・サイズ・形式）を返す
 function getAttachmentInfo(urls) {
   return respond_(() => {
