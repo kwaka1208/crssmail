@@ -852,17 +852,33 @@
       $('send-error').textContent = [
         main && main.stopReason,
         main && main.uncertain ? `最後の ${BATCH_SIZE} 通までは、送れたかどうか分かりません。送信先リストの「送信日時」で確認してください。` : '',
+        main && main.uncertain ? uncertainPasswordText(main.uncertainTargets) : '',
         notice && notice.stopReason ? 'パスワード通知：' + notice.stopReason : '',
         notice && notice.uncertain ? `パスワード通知の最後の ${BATCH_SIZE} 通までは、送れたかどうか分かりません。送信先リストの「${PASSWORD_SENT_COLUMN}」で確認してください。` : '',
       ].filter(Boolean).join(' ');
     }
 
+    // 本体が送れたか分からない行のうち、パスワードのある行についての案内（なければ空）
+    // 本体が送れていても通知は送っていないので、閉じたあとの通知待ちの案内から送ってもらう
+    // 画面の行はシートの空行を詰めているため、行番号ではなく宛先で探す（同じ宛先が複数あれば、どれかにパスワードがあれば数える）
+    function uncertainPasswordText(targets) {
+      const { columns, rows } = state.set;
+      const password = columns.indexOf(PASSWORD_COLUMN);
+      const to = columns.indexOf('宛先');
+      if (!PASSWORD_MAIL_ENABLED || password < 0) return '';
+      const count = targets.filter(t => rows.some(r =>
+        String(r[to]).trim() === String(t.to || '').trim() && String(r[password] || '') !== '')).length;
+      return count
+        ? `送れたかどうか分からない中に、パスワードのある行が ${count} 件あります。本体が送れていても、パスワード通知はまだ送っていません。閉じたあと、送信先リストの上に通知待ちとして出たら、［パスワード通知を送る…］から送ってください。`
+        : '';
+    }
+
     // targets（{ rowNumber, to }）を BATCH_SIZE 件ずつ fn（sendBatch / sendPasswordBatch）で送る
     // 時間切れなどで送れなかった行（retry）は次の回に回す
-    // 戻り値：{ total, rest（未送信の数）, sent, failures, stopReason, uncertain, revision, pending（パスワード通知が要る行）}
+    // 戻り値：{ total, rest（未送信の数）, sent, failures, stopReason, uncertain, uncertainTargets（送れたか分からない行）, revision, pending（パスワード通知が要る行）}
     async function sendInBatches(fn, name, targets, revision) {
       const queue = targets.slice();
-      const out = { total: queue.length, rest: 0, sent: 0, failures: [], stopReason: '', uncertain: false, revision: revision, pending: [] };
+      const out = { total: queue.length, rest: 0, sent: 0, failures: [], stopReason: '', uncertain: false, uncertainTargets: [], revision: revision, pending: [] };
       // 途中経過の問い合わせと中断に使う。中断の依頼が次の段階に残らないよう、段階ごとに作る
       const token = Date.now().toString(36) + Math.random().toString(36).slice(2);
       sending.token = token;
@@ -884,7 +900,7 @@
         const res = await call(fn, name, out.revision, batch, { token: token, seq: seq });
         clearInterval(timer);
         sending.seq = 0;
-        if (!res.ok) { queue.unshift(...batch); out.stopReason = res.error; out.uncertain = true; break; }
+        if (!res.ok) { queue.unshift(...batch); out.stopReason = res.error; out.uncertain = true; out.uncertainTargets = batch; break; }
         out.revision = res.data.revision;
         const retry = [];
         res.data.results.forEach(r => {
