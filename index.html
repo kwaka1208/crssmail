@@ -120,6 +120,9 @@
     .preview .body { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; white-space: pre-wrap; word-break: break-word; flex: 1 1 0; min-height: 0; overflow: auto; }
     @media (max-width: 760px) { .preview .body { min-height: 160px; } }
     .preview .subject { font-weight: bold; }
+    .password-preview { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border); }
+    .password-preview h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+    .password-preview .body { flex: none; }
     mark.missing { background: #fdecea; color: var(--danger); }
     .test-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
     .test-send .status { font-size: 13px; color: var(--muted); }
@@ -145,7 +148,7 @@
     dialog h3 { margin: 0 0 12px; font-size: 16px; }
     dialog input { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
     dialog textarea { width: 100%; min-height: 12em; resize: vertical; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
-    dialog .error { color: var(--danger); font-size: 13px; min-height: 1.6em; }
+    dialog .error { color: var(--danger); font-size: 13px; min-height: 1.6em; white-space: pre-line; }
     dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
     .list td.attach-cell { padding: 2px 6px; }
@@ -236,6 +239,7 @@
           <div>
           <div class="test-send">
             <button type="button" id="btn-test">テスト送信（自分宛て）</button>
+            <button type="button" id="btn-password-template" hidden>パスワード通知の文面…</button>
             <span class="status" id="test-status" aria-live="polite"></span>
           </div>
           <div class="preview" aria-live="polite">
@@ -247,6 +251,11 @@
             <p class="preview-warning" id="preview-warning" hidden></p>
             <dl id="preview-meta"></dl>
             <div class="body" id="preview-body"></div>
+            <div class="password-preview" id="password-preview" hidden>
+              <h4>パスワード通知（本体の約<?!= Math.round(SEND.passwordMailDelay / 1000) ?>秒後に送信）</h4>
+              <dl><dt>件名</dt><dd class="subject" id="password-preview-subject"></dd></dl>
+              <div class="body" id="password-preview-body"></div>
+            </div>
           </div>
           </div>
         </div>
@@ -307,6 +316,27 @@
     </form>
   </dialog>
 
+  <dialog id="password-template-dialog" class="wide">
+    <form id="password-template-form">
+      <h3>パスワード通知の文面</h3>
+      <p class="hint">すべてのセットで共通です。本文には {パスワード} を必ず入れてください。{件名} には本体のメールの件名（差し込み済み）が入ります。</p>
+      <div class="field">
+        <label for="pt-subject">件名</label>
+        <input type="text" id="pt-subject" maxlength="250">
+      </div>
+      <div class="inserts" id="pt-inserts"></div>
+      <div class="field">
+        <label for="pt-body">本文</label>
+        <textarea id="pt-body"></textarea>
+      </div>
+      <div class="error" id="pt-error"></div>
+      <div class="actions">
+        <button type="button" id="pt-cancel">キャンセル</button>
+        <button type="submit" class="primary" id="pt-save">保存</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="attach-dialog" class="wide">
     <h3 id="attach-title">添付ファイル</h3>
     <ul class="attach-list" id="attach-list"></ul>
@@ -361,6 +391,8 @@
     const PASSWORD_MAIL_ENABLED = <?!= isPasswordMailEnabled_() ?>; // パスワード通知メールを使えるか
     const PASSWORD_COLUMN = <?!= JSON.stringify(PASSWORD_MAIL.column) ?>; // パスワードの列
     const PASSWORD_SENT_COLUMN =<?!= JSON.stringify(PASSWORD_MAIL.sentColumn) ?>; // パスワード通知の送信日時の列
+    const PASSWORD_INSERTS = <?!= JSON.stringify(PASSWORD_MAIL.inserts) ?>; // パスワード通知で使える差し込み
+    const PASSWORD_REQUIRED = <?!= JSON.stringify(PASSWORD_MAIL.required) ?>; // パスワード通知の本文に必ず入れる差し込み
     const PASSWORD_DELAY = <?!= SEND.passwordMailDelay ?>; // 本体を送り終えてから、パスワード通知を送り始めるまでの待ち時間
     const READONLY_COLUMNS = ['送信日時'].concat(PASSWORD_MAIL_ENABLED ? [PASSWORD_SENT_COLUMN] : []); // 送信時に記録する列（画面では編集しない）
     const MAX_ROWS = <?!= SET_LAYOUT.maxRows ?>;
@@ -378,6 +410,7 @@
       version: 0,         // 変更のたびに増やす（保存中の変更を見分けるため）
       previewIndex: 0,
       lastFocused: null,  // 差し込みボタンの挿入先（件名 or 本文）
+      passwordTemplate: null, // パスワード通知の文面 { subject, body }（機能が無効なら null）
     };
     const $ = id => document.getElementById(id);
 
@@ -634,10 +667,28 @@
         <dt>件名</dt><dd class="subject">${renderTemplate(form.subject, row, missing)}</dd>`;
       $('preview-body').innerHTML = renderTemplate(dropEmptyInsertLines(form.body, row), row, missing);
 
+      renderPasswordPreview(form, row);
+
       $('preview-warning').hidden = !missing.size;
       $('preview-warning').textContent = missing.size
         ? `送信先リストにない差し込み項目があります：${[...missing].map(m => `{${m}}`).join(' ')}`
         : '';
+    }
+
+    // パスワード通知のプレビュー。パスワードがある行だけ表示する（サーバーの renderPasswordMail_ と同じ規則）
+    function renderPasswordPreview(form, row) {
+      const password = PASSWORD_MAIL_ENABLED && row ? String(row[PASSWORD_COLUMN] || '') : '';
+      const t = state.passwordTemplate;
+      $('password-preview').hidden = !password || !t;
+      if ($('password-preview').hidden) return;
+      const oneLine = text => text.replace(/\s*\n\s*/g, ' ').trim();
+      const cols = insertColumns();
+      // {件名} には本体の差し込み済みの件名が入る。列がない差し込みはそのまま残す
+      const subject = oneLine(form.subject.replace(/\{([^{}\n]+)\}/g, (all, k) => cols.includes(k) ? row[k] : all));
+      const values = { 'パスワード': password, '件名': subject };
+      const render = text => text.replace(/\{([^{}\n]+)\}/g, (all, k) => Object.prototype.hasOwnProperty.call(values, k) ? values[k] : all);
+      $('password-preview-subject').textContent = oneLine(render(t.subject));
+      $('password-preview-body').textContent = render(t.body);
     }
 
     $('preview-prev').onclick = () => { state.previewIndex--; renderPreview(); };
@@ -1047,6 +1098,58 @@
     };
     $('text-cancel').onclick = () => $('text-dialog').close();
 
+    // パスワード通知の文面（アプリ全体で1つ）を編集するダイアログ
+    const passwordTemplateEdit = { lastFocused: null };
+
+    $('pt-inserts').innerHTML = '<span class="label">差し込み：</span>' + PASSWORD_INSERTS.map(c =>
+      `<button type="button" data-insert="${escapeHtml(c)}">{${escapeHtml(c)}}</button>`).join('');
+
+    function openPasswordTemplateDialog() {
+      const t = state.passwordTemplate || { subject: '', body: '' };
+      $('pt-subject').value = t.subject;
+      $('pt-body').value = t.body;
+      $('pt-error').textContent = '';
+      $('pt-save').disabled = false;
+      passwordTemplateEdit.lastFocused = null;
+      $('password-template-dialog').showModal();
+      $('pt-body').focus();
+    }
+
+    $('pt-subject').onfocus = $('pt-body').onfocus = e => passwordTemplateEdit.lastFocused = e.target;
+
+    // 差し込みボタン：最後にカーソルがあった欄（既定は本文）のカーソル位置に挿入する
+    $('pt-inserts').onclick = e => {
+      const btn = e.target.closest('[data-insert]');
+      if (!btn) return;
+      const el = passwordTemplateEdit.lastFocused || $('pt-body');
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      el.setRangeText(`{${btn.dataset.insert}}`, start, end, 'end');
+      el.focus();
+    };
+
+    $('password-template-form').onsubmit = async e => {
+      e.preventDefault();
+      const template = { subject: $('pt-subject').value, body: $('pt-body').value.replace(/\r\n?/g, '\n') };
+      // 最終的な確認はサーバーで行う。ここでは送る前に分かる誤りだけ知らせる
+      if (!template.subject.trim()) { $('pt-error').textContent = '件名を入れてください。'; return; }
+      if (!template.body.includes(`{${PASSWORD_REQUIRED}}`)) {
+        $('pt-error').textContent = `本文に {${PASSWORD_REQUIRED}} を入れてください。`;
+        return;
+      }
+      $('pt-error').textContent = '';
+      $('pt-save').disabled = true;
+      const res = await call('savePasswordTemplate', template);
+      $('pt-save').disabled = false;
+      if (!res.ok) { $('pt-error').textContent = res.error; return; }
+      state.passwordTemplate = res.data;
+      $('password-template-dialog').close();
+      renderPreview();
+    };
+    $('pt-cancel').onclick = () => $('password-template-dialog').close();
+    $('btn-password-template').hidden = !PASSWORD_MAIL_ENABLED;
+    $('btn-password-template').onclick = openPasswordTemplateDialog;
+
     // 複数セルの貼り付け（Excel・スプレッドシートからのコピー）
     $('list').addEventListener('paste', e => {
       const el = e.target;
@@ -1406,6 +1509,7 @@
       state.user = res.data.user;
       state.senders = res.data.senders;
       state.sets = res.data.sets;
+      state.passwordTemplate = res.data.passwordTemplate;
       $('app').hidden = false;
       selectSet(remember.get());
     });
