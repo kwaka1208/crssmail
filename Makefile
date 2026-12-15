@@ -120,6 +120,10 @@ targets:
 	@echo "定義済みの展開先（targets.mk）"
 	@$(foreach n,$(TARGETS),echo "  $(n)  $(NAME_$(n))"; echo "    script:  $(SCRIPT_ID_$(n))"; echo "    deploy:  $(DEPLOY_ID_$(n))"; echo "    パスワード通知メール: $(call feature_,$(n))";)
 
+# GitHub のリポジトリをブラウザで開く
+github:
+	@gh browse
+
 help:
 	@echo "使い方: make <コマンド> [t=<展開先>]"
 	@echo ""
@@ -137,8 +141,9 @@ help:
 	@echo "  その他"
 	@echo "    login           claspの認証"
 	@echo "    targets         定義済みの展開先一覧"
+	@echo "    github          GitHub のリポジトリを開く"
 	@echo ""
 	@echo "  定義済みの展開先: $(TARGETS)"
 
 .PHONY: login push _push deploy _deploy create-deploy _create-deploy \
-        pull status open app targets help
+        pull status open app targets github help
