@@ -5,7 +5,7 @@
 // アプリ名は Script Properties の APP_NAME で、バージョンは APP_VERSION で変えられる（なければ name / version を使う）
 const APP = {
   name: 'crssmail',                           // アプリ名の既定値（APP_NAME がないときに使う）
-  version: '2.0',                             // バージョン（x.x か x.xx。画面では先頭に v を付ける）。リリースするたびに上げる
+  version: '2.1',                             // バージョン（x.x か x.xx。画面では先頭に v を付ける）。リリースするたびに上げる
   folderName: 'crssworks',                    // 標準の保存先としてマイドライブ直下に作るフォルダ（旧版と同じ場所を使うので変えない）
   spreadsheetName: '一斉メール送信',          // 保存先のスプレッドシートの名前
   storeKeyPrefix: 'STORE_mail_',              // 保存先のIDを記録する UserProperties のキーの接頭辞（旧版のデータを引き継ぐので変えない）
